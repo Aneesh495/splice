@@ -4,7 +4,7 @@
 #include <functional>
 #include <string>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 namespace {
 
 bool is_command_terminator(TokenKind kind) {
@@ -795,4 +795,4 @@ ParseResult Parser::run() {
   return result;
 }
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax

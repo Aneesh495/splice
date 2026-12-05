@@ -3,7 +3,7 @@
 #include <cctype>
 #include <string_view>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 namespace {
 
 bool is_operator_start(char value, char next = '\0') {
@@ -476,4 +476,4 @@ LexResult Lexer::run() {
   return result;
 }
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax

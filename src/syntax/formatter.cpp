@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <sstream>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 
 std::string Diagnostic::format() const {
   std::string result;
@@ -469,4 +469,4 @@ void Linter::check_command(const CommandPtr& command, const source::SourceBuffer
   }
 }
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax
