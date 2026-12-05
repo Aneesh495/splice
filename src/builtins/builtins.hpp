@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace splice::builtins {
+namespace splice_shell::builtins {
 
 struct Context {
   expand::ShellState& state;
@@ -29,4 +29,4 @@ struct Result {
 [[nodiscard]] Result run(const std::vector<std::string>& argv, Context& context);
 [[nodiscard]] std::vector<std::string> names();
 
-}  // namespace splice::builtins
+}  // namespace splice_shell::builtins

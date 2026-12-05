@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace splice::task {
+namespace splice_shell::task {
 
 struct TaskSpec {
   std::string id;
@@ -39,4 +39,4 @@ class Runner {
   std::vector<TaskSpec> tasks_;
 };
 
-}  // namespace splice::task
+}  // namespace splice_shell::task
