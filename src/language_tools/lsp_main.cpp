@@ -65,21 +65,21 @@ void reply(std::string body) {
 struct DocumentSymbolInfo {
   std::string name;
   int kind;
-  splice::source::Span span;
+  splice_shell::source::Span span;
   std::string detail;
 };
 
-void collect_symbols(const splice::syntax::CommandPtr& command,
+void collect_symbols(const splice_shell::syntax::CommandPtr& command,
                      std::vector<DocumentSymbolInfo>& symbols) {
   if (command == nullptr) return;
-  if (command->kind == splice::syntax::CommandKind::Function) {
+  if (command->kind == splice_shell::syntax::CommandKind::Function) {
     symbols.push_back(DocumentSymbolInfo{
         command->name,
         12,  // Function symbol kind
         command->span,
         "shell function"
     });
-  } else if (command->kind == splice::syntax::CommandKind::Simple) {
+  } else if (command->kind == splice_shell::syntax::CommandKind::Simple) {
     if (!command->simple.words.empty()) {
       const auto& first = command->simple.words.front();
       std::string text;
@@ -218,17 +218,17 @@ class Server {
   }
 
   void diagnostics_request(const std::string& uri, const std::string& text, int id) {
-    splice::source::SourceBuffer source(text, uri);
-    splice::syntax::Lexer lexer(source);
+    splice_shell::source::SourceBuffer source(text, uri);
+    splice_shell::syntax::Lexer lexer(source);
     auto lexed = lexer.run();
-    splice::syntax::Parser parser(source, lexed.tokens);
+    splice_shell::syntax::Parser parser(source, lexed.tokens);
     auto parsed = parser.run();
 
     std::ostringstream result;
     result << "{\"jsonrpc\":\"2.0\",\"id\":" << id << ",\"result\":{\"uri\":\""
            << json_escape(uri) << "\",\"diagnostics\":[";
     bool first = true;
-    auto append = [&](const splice::source::Diagnostic& diagnostic) {
+    auto append = [&](const splice_shell::source::Diagnostic& diagnostic) {
       if (!first) result << ',';
       first = false;
       const auto position = source.position(diagnostic.span.begin);
@@ -244,17 +244,17 @@ class Server {
   }
 
   void publish_diagnostics(const std::string& uri, const std::string& text) {
-    splice::source::SourceBuffer source(text, uri);
-    splice::syntax::Lexer lexer(source);
+    splice_shell::source::SourceBuffer source(text, uri);
+    splice_shell::syntax::Lexer lexer(source);
     auto lexed = lexer.run();
-    splice::syntax::Parser parser(source, lexed.tokens);
+    splice_shell::syntax::Parser parser(source, lexed.tokens);
     auto parsed = parser.run();
 
     std::ostringstream result;
     result << "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\""
            << json_escape(uri) << "\",\"diagnostics\":[";
     bool first = true;
-    auto append = [&](const splice::source::Diagnostic& diagnostic) {
+    auto append = [&](const splice_shell::source::Diagnostic& diagnostic) {
       if (!first) result << ',';
       first = false;
       const auto position = source.position(diagnostic.span.begin);
@@ -276,10 +276,10 @@ class Server {
       reply("{\"jsonrpc\":\"2.0\",\"id\":" + id_text + ",\"result\":[]}");
       return;
     }
-    splice::source::SourceBuffer source(it->second, uri);
-    splice::syntax::Lexer lexer(source);
+    splice_shell::source::SourceBuffer source(it->second, uri);
+    splice_shell::syntax::Lexer lexer(source);
     auto lexed = lexer.run();
-    splice::syntax::Parser parser(source, lexed.tokens);
+    splice_shell::syntax::Parser parser(source, lexed.tokens);
     auto parsed = parser.run();
 
     std::vector<DocumentSymbolInfo> symbols;
@@ -429,10 +429,10 @@ class Server {
       return;
     }
 
-    splice::source::SourceBuffer source(doc, uri);
-    splice::syntax::Lexer lexer(source);
+    splice_shell::source::SourceBuffer source(doc, uri);
+    splice_shell::syntax::Lexer lexer(source);
     auto lexed = lexer.run();
-    splice::syntax::Parser parser(source, lexed.tokens);
+    splice_shell::syntax::Parser parser(source, lexed.tokens);
     auto parsed = parser.run();
 
     std::vector<DocumentSymbolInfo> symbols;
