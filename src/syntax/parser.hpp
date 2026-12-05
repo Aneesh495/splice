@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 
 struct ParseResult {
   Program program;
@@ -58,4 +58,4 @@ class Parser {
   std::size_t pending_here_end_{0};
 };
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax

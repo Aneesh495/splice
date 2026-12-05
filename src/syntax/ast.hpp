@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 
 enum class RedirectionKind {
   Input,
@@ -151,4 +151,4 @@ struct Program {
 [[nodiscard]] std::string dump_tokens_json(const std::vector<Token>& tokens);
 [[nodiscard]] std::string dump_ast_json(const Program& program);
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax
