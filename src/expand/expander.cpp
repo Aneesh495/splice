@@ -9,7 +9,7 @@
 #include <limits>
 #include <sstream>
 
-namespace splice::expand {
+namespace splice_shell::expand {
 namespace {
 
 bool is_special_parameter(char value) {
@@ -1177,4 +1177,4 @@ ExpansionResult Expander::words(const std::vector<syntax::Word>& words,
   return result;
 }
 
-}  // namespace splice::expand
+}  // namespace splice_shell::expand
