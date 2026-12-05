@@ -4,7 +4,7 @@
 #include <chrono>
 #include <sstream>
 
-namespace splice::inspect {
+namespace splice_shell::inspect {
 
 Trace::Trace(std::string path) : path_(std::move(path)) {}
 Trace::~Trace() { close(); }
@@ -18,7 +18,7 @@ bool Trace::open() {
     const std::string marker = "\"sequence\":";
     const std::size_t position = line.find(marker);
     if (position == std::string::npos) continue;
-    try { sequence_ = std::max(sequence_, std::stoull(line.substr(position + marker.size()))); }
+    try { sequence_ = std::max<std::uint64_t>(sequence_, std::stoull(line.substr(position + marker.size()))); }
     catch (...) {}
   }
   output_.open(path_, std::ios::app);
@@ -61,4 +61,4 @@ std::uint64_t Trace::record(std::string kind, std::map<std::string, std::string>
   return sequence;
 }
 
-}  // namespace splice::inspect
+}  // namespace splice_shell::inspect

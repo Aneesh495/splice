@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splice::inspect {
+namespace splice_shell::inspect {
 
 struct ProcessLifetime {
   pid_t pid{-1};
@@ -63,4 +63,4 @@ class ReplayEngine {
   TraceAnalysis analysis_;
 };
 
-}  // namespace splice::inspect
+}  // namespace splice_shell::inspect
