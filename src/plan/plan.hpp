@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace splice::plan {
+namespace splice_shell::plan {
 
 enum class DescriptorActionKind { Open, Append, Duplicate, Close, HereDocument };
 
@@ -63,4 +63,4 @@ class PlanBuilder {
 
 [[nodiscard]] const char* descriptor_action_name(DescriptorActionKind kind) noexcept;
 
-}  // namespace splice::plan
+}  // namespace splice_shell::plan
