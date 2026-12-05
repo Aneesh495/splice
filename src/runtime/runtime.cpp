@@ -27,7 +27,7 @@
 
 extern "C" char** environ;
 
-namespace splice::runtime {
+namespace splice_shell::runtime {
 
 int Runtime::signal_write_fd_ = -1;
 
@@ -1234,4 +1234,4 @@ std::string Runtime::substitute(const std::string& source_text, int& status) {
   return result;
 }
 
-}  // namespace splice::runtime
+}  // namespace splice_shell::runtime
