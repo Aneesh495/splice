@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 
 enum class TokenKind {
   End,
@@ -79,4 +79,4 @@ struct Token {
 [[nodiscard]] const char* token_name(TokenKind kind) noexcept;
 [[nodiscard]] const char* word_part_name(WordPartKind kind) noexcept;
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax

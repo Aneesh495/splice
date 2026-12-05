@@ -5,7 +5,7 @@
 
 #include <vector>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 
 struct LexResult {
   std::vector<Token> tokens;
@@ -40,4 +40,4 @@ class Lexer {
   bool at_token_start_{true};
 };
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax

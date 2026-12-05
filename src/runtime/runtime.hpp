@@ -11,7 +11,7 @@
 #include <vector>
 #include <sys/types.h>
 
-namespace splice::runtime {
+namespace splice_shell::runtime {
 
 struct ProcessId {
   pid_t value{-1};
@@ -109,4 +109,4 @@ class Runtime {
   static int signal_write_fd_;
 };
 
-}  // namespace splice::runtime
+}  // namespace splice_shell::runtime

@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splice::expand {
+namespace splice_shell::expand {
 
 struct GlobOptions {
   bool globstar{true};
@@ -53,4 +53,4 @@ class PathGlobber {
 
 std::vector<std::string> expand_glob(std::string_view pattern_str, GlobOptions options = {});
 
-}  // namespace splice::expand
+}  // namespace splice_shell::expand
