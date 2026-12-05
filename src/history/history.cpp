@@ -6,7 +6,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace splice::history {
+namespace splice_shell::history {
 namespace {
 
 std::string escape(std::string_view value) {
@@ -135,4 +135,4 @@ void Store::clear() {
   std::filesystem::remove(path_, error);
 }
 
-}  // namespace splice::history
+}  // namespace splice_shell::history

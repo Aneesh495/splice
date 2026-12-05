@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace splice::history {
+namespace splice_shell::history {
 
 struct Entry {
   std::string command;
@@ -38,4 +38,4 @@ class Store {
   bool loaded_{false};
 };
 
-}  // namespace splice::history
+}  // namespace splice_shell::history
