@@ -1,6 +1,6 @@
 #include "syntax/token.hpp"
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 
 const char* token_name(TokenKind kind) noexcept {
   switch (kind) {
@@ -54,4 +54,4 @@ const char* word_part_name(WordPartKind kind) noexcept {
   return "unknown";
 }
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax

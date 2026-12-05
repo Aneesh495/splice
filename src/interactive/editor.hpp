@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace splice::interactive {
+namespace splice_shell::interactive {
 
 class RawTerminal {
  public:
@@ -48,4 +48,4 @@ class LineEditor {
   std::size_t history_index_{0};
 };
 
-}  // namespace splice::interactive
+}  // namespace splice_shell::interactive

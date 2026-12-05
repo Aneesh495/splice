@@ -3,7 +3,7 @@
 #include <fcntl.h>
 #include <sstream>
 
-namespace splice::plan {
+namespace splice_shell::plan {
 namespace {
 
 bool assignment_name(std::string_view value, std::string& name, std::string& assignment) {
@@ -239,4 +239,4 @@ std::string PlanBuilder::dump_json(const ExecutionPlan& plan) const {
   return out.str();
 }
 
-}  // namespace splice::plan
+}  // namespace splice_shell::plan

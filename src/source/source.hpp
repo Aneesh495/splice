@@ -5,7 +5,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splice::source {
+namespace splice_shell::source {
 
 struct Span {
   std::size_t begin{0};
@@ -86,4 +86,4 @@ struct Diagnostics {
   }
 };
 
-}  // namespace splice::source
+}  // namespace splice_shell::source

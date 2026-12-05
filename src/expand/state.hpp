@@ -8,7 +8,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace splice::expand {
+namespace splice_shell::expand {
 
 enum class Profile { Posix, Bash, Splice };
 
@@ -103,4 +103,4 @@ class ShellState {
 [[nodiscard]] bool parse_profile(std::string_view text, Profile& profile) noexcept;
 [[nodiscard]] bool valid_name(std::string_view name) noexcept;
 
-}  // namespace splice::expand
+}  // namespace splice_shell::expand

@@ -10,7 +10,7 @@
 
 #include <algorithm>
 
-namespace splice::interactive {
+namespace splice_shell::interactive {
 
 struct RawTerminal::termios_state { struct termios value{}; };
 
@@ -181,4 +181,4 @@ void LineEditor::notify(const std::string& message) {
   ::write(output_fd_, output.data(), output.size());
 }
 
-}  // namespace splice::interactive
+}  // namespace splice_shell::interactive
