@@ -18,7 +18,7 @@
 
 extern char** environ;
 
-namespace splice::task {
+namespace splice_shell::task {
 namespace {
 
 struct Json {
@@ -382,4 +382,4 @@ std::string Runner::dump_json(const std::vector<TaskOutcome>& outcomes) const {
   return output.str();
 }
 
-}  // namespace splice::task
+}  // namespace splice_shell::task
