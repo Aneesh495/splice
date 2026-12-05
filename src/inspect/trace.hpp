@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace splice::inspect {
+namespace splice_shell::inspect {
 
 struct TraceEvent {
   std::uint64_t sequence{0};
@@ -36,4 +36,4 @@ class Trace {
   std::uint64_t sequence_{0};
 };
 
-}  // namespace splice::inspect
+}  // namespace splice_shell::inspect
