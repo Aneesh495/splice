@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 
 struct Diagnostic {
   enum class Severity {
@@ -72,4 +72,4 @@ class Linter {
                          std::vector<Diagnostic>& diagnostics) const;
 };
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax
