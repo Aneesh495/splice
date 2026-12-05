@@ -54,11 +54,12 @@ def main() -> int:
                                    env=env, start_new_session=True)
         os.close(slave)
         try:
-            read_until(master, b"splice[0]$ ")
+            read_until(master, b"\x1b[?2004h\r\x1b[2Ksplice[0]$ ")
             os.write(master, b"printf 'pty-ok\\n'\n")
-            output = read_until_all(master, (b"pty-ok", b"splice[0]$ "))
-            if b"pty-ok" not in output:
-                raise AssertionError(output)
+            # Wait for the command's actual output and the empty editor redraw.
+            # The echoed input also contains both the prompt and "pty-ok".
+            read_until_all(master, (b"pty-ok\r\n",
+                                    b"\x1b[?2004h\r\x1b[2Ksplice[0]$ "))
             os.write(master, b"\x04")
             process.wait(timeout=4)
             history = pathlib.Path(directory) / "history"
