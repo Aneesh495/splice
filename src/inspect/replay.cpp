@@ -5,7 +5,7 @@
 #include <iomanip>
 #include <sstream>
 
-namespace splice::inspect {
+namespace splice_shell::inspect {
 namespace {
 
 std::string extract_string_field(std::string_view json, std::string_view key) {
@@ -310,4 +310,4 @@ std::string ReplayEngine::generate_html_report(std::string_view title) const {
   return html.str();
 }
 
-}  // namespace splice::inspect
+}  // namespace splice_shell::inspect
