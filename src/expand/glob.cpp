@@ -9,7 +9,7 @@
 #include <filesystem>
 #include <set>
 
-namespace splice::expand {
+namespace splice_shell::expand {
 namespace {
 
 std::vector<std::string> split_path_segments(std::string_view path) {
@@ -214,4 +214,4 @@ std::vector<std::string> expand_glob(std::string_view pattern_str, GlobOptions o
   return res.matches;
 }
 
-}  // namespace splice::expand
+}  // namespace splice_shell::expand
