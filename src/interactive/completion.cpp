@@ -16,7 +16,7 @@
 
 extern "C" char** environ;
 
-namespace splice::interactive {
+namespace splice_shell::interactive {
 namespace {
 
 bool is_delimiter(char ch) noexcept {
@@ -256,4 +256,4 @@ CompletionResult Completer::complete(std::string_view line, std::size_t cursor) 
   return result;
 }
 
-}  // namespace splice::interactive
+}  // namespace splice_shell::interactive

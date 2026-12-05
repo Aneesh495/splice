@@ -2,7 +2,7 @@
 
 #include <sstream>
 
-namespace splice::syntax {
+namespace splice_shell::syntax {
 namespace {
 
 std::string json_escape(std::string_view value) {
@@ -145,4 +145,4 @@ std::string dump_ast_json(const Program& program) {
   return out.str();
 }
 
-}  // namespace splice::syntax
+}  // namespace splice_shell::syntax

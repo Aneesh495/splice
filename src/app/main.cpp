@@ -21,7 +21,7 @@
 #include <string_view>
 #include <unistd.h>
 
-using namespace splice;
+using namespace splice_shell;
 
 namespace {
 constexpr std::string_view kVersion = "0.2.0-dev";

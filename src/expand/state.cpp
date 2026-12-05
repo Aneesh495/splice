@@ -7,7 +7,7 @@
 
 extern char** environ;
 
-namespace splice::expand {
+namespace splice_shell::expand {
 
 ShellState::ShellState() : shell_pid(static_cast<long long>(getpid())) {
   if (const char* directory = std::getenv("PWD"); directory != nullptr) {
@@ -231,4 +231,4 @@ bool valid_name(std::string_view name) noexcept {
   return true;
 }
 
-}  // namespace splice::expand
+}  // namespace splice_shell::expand

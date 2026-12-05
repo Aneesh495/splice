@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace splice::expand {
+namespace splice_shell::expand {
 
 enum class ExpansionContext { CommandWord, Assignment, Redirection, HereDocument, Prompt };
 
@@ -56,4 +56,4 @@ class Expander {
   CommandSubstitution substitution_;
 };
 
-}  // namespace splice::expand
+}  // namespace splice_shell::expand

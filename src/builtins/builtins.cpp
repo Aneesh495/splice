@@ -24,7 +24,7 @@
 #include <sstream>
 #include <string_view>
 
-namespace splice::builtins {
+namespace splice_shell::builtins {
 namespace {
 
 void write_all(int fd, std::string_view value) {
@@ -1239,4 +1239,4 @@ Result run(const std::vector<std::string>& argv, Context& context) {
   return result;
 }
 
-}  // namespace splice::builtins
+}  // namespace splice_shell::builtins

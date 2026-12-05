@@ -4,7 +4,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splice::expand {
+namespace splice_shell::expand {
 
 struct PatternMatchResult {
   bool matched{false};
@@ -36,4 +36,4 @@ class Pattern {
 
 bool pattern_match(std::string_view pattern, std::string_view text, bool extglob = true);
 
-}  // namespace splice::expand
+}  // namespace splice_shell::expand

@@ -6,7 +6,7 @@
 #include <string_view>
 #include <vector>
 
-namespace splice::interactive {
+namespace splice_shell::interactive {
 
 enum class CompletionKind {
   Command,
@@ -49,4 +49,4 @@ class Completer {
   const expand::ShellState& state_;
 };
 
-}  // namespace splice::interactive
+}  // namespace splice_shell::interactive
