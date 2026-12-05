@@ -9,7 +9,7 @@
 #include <filesystem>
 #include <sstream>
 
-namespace splice::expand {
+namespace splice_shell::expand {
 namespace {
 
 bool is_posix_class(std::string_view name, char ch) {
@@ -379,4 +379,4 @@ bool pattern_match(std::string_view pattern, std::string_view text, bool extglob
   return Pattern(pattern, extglob).matches(text);
 }
 
-}  // namespace splice::expand
+}  // namespace splice_shell::expand
