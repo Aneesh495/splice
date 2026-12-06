@@ -1,0 +1,29 @@
+name: Splice CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build Release
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel 2
+      - name: Run CTest
+        run: ctest --test-dir build --output-on-failure
+      - name: Install and smoke test
+        run: |
+          cmake --install build --prefix "$RUNNER_TEMP/splice"
+          test -x "$RUNNER_TEMP/splice/bin/splice-lsp"
+          test "$("$RUNNER_TEMP/splice/bin/splice" -c 'printf "%s\n" release-ok')" = release-ok
+      - name: Compare the POSIX corpus
+        run: python3 tools/differential.py --executable "$RUNNER_TEMP/splice/bin/splice" --count 100
