@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.24)
-project(splice VERSION 0.1.0 LANGUAGES CXX)
+project(splice VERSION 0.2.0 LANGUAGES CXX)
+set(SPLICE_VERSION "${PROJECT_VERSION}-dev")
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -40,11 +41,14 @@ add_executable(splice
   src/task/runner.cpp
 )
 target_link_libraries(splice PRIVATE splice_options)
+target_compile_definitions(splice PRIVATE SPLICE_VERSION="${SPLICE_VERSION}")
 target_include_directories(splice PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 include(CTest)
 if(BUILD_TESTING)
   add_test(NAME splice_version COMMAND splice --version)
+  string(REPLACE "." "[.]" SPLICE_VERSION_PATTERN "${SPLICE_VERSION}")
+  set_tests_properties(splice_version PROPERTIES PASS_REGULAR_EXPRESSION "^${SPLICE_VERSION_PATTERN}[\r\n]+$")
   add_test(NAME splice_help COMMAND splice --help)
   find_package(Python3 COMPONENTS Interpreter)
   if(Python3_Interpreter_FOUND)
