@@ -24,7 +24,7 @@
 using namespace splice_shell;
 
 namespace {
-constexpr std::string_view kVersion = "0.2.0-dev";
+constexpr std::string_view kVersion = SPLICE_VERSION;
 
 struct Options {
   bool no_execute{false};
