@@ -80,7 +80,8 @@ def main() -> int:
         performance_actual = 1 if reduction is not None and reduction >= 60.0 and p95_values and max(p95_values) < 5.0 else 0
     gates.append({"id": "performance-targets", "required": 1, "actual": performance_actual, "command_status": steps[4]["status"], "verified": steps[4]["status"] == 0 and performance_actual == 1, "reason": "dispatch reduction and p95 must both meet frozen protocol targets"})
     gate("private-census", 10000, raw.get("census", {}).get("substantive_production_lines", 0), steps[5], "private ledger is ignored and not published")
-    gate("pty-fast", 1, 1 if steps[6]["status"] == 0 else 0, steps[6], "one real PTY session; required campaign is 300")
+    pty_count = len(re.findall(r"\d+/\d+ Test", steps[6]["stdout"])) if steps[6]["status"] == 0 else 0
+    gate("pty-fast", 1, pty_count, steps[6], "focused local PTY CTest count; required campaign is 300")
     pty_heavy_path = ROOT / "artifacts" / "pty-heavy.json"
     pty_heavy_actual = int(json.loads(pty_heavy_path.read_text()).get("completed_sessions", 0)) if pty_heavy_path.exists() else 0
     pty_heavy_status = 0 if pty_heavy_actual >= 300 and pty_heavy_path.exists() and not json.loads(pty_heavy_path.read_text()).get("failures") else None
