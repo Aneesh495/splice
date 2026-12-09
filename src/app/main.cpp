@@ -16,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -34,7 +35,7 @@ struct Options {
   std::string trace_path;
   std::string replay_path;
   std::string html_path;
-  std::string command;
+  std::optional<std::string> command;
   std::string script;
   std::string profile{"posix"};
 };
@@ -126,8 +127,8 @@ bool parse_options(int argc, char** argv, Options& options, std::ostream& errors
 
 bool read_source(const Options& options, std::string& text, std::string& name,
                  std::ostream& errors) {
-  if (!options.command.empty()) {
-    text = options.command;
+  if (options.command.has_value()) {
+    text = *options.command;
     name = "<command>";
     return true;
   }
@@ -424,7 +425,7 @@ int main(int argc, char** argv) {
   std::string text;
   std::string name;
   if (!read_source(options, text, name, std::cerr)) {
-    if (options.command.empty() && options.script.empty()) {
+    if (!options.command.has_value() && options.script.empty()) {
       std::cerr << "splice: no script or command supplied\n";
     }
     return 2;
