@@ -50,21 +50,19 @@ if(BUILD_TESTING)
   string(REPLACE "." "[.]" SPLICE_VERSION_PATTERN "${SPLICE_VERSION}")
   set_tests_properties(splice_version PROPERTIES PASS_REGULAR_EXPRESSION "^${SPLICE_VERSION_PATTERN}[\r\n]+$")
   add_test(NAME splice_help COMMAND splice --help)
-  find_package(Python3 COMPONENTS Interpreter)
-  if(Python3_Interpreter_FOUND)
-    add_test(NAME splice_syntax_cases
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/syntax_cases.py $<TARGET_FILE:splice>)
-    add_test(NAME splice_runtime_cases
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime_cases.py $<TARGET_FILE:splice>)
-    add_test(NAME splice_runtime_fault_cases
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime_fault_cases.py $<TARGET_FILE:splice>)
-    add_test(NAME splice_pty_cases
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/pty_cases.py $<TARGET_FILE:splice>)
-    add_test(NAME splice_lsp_cases
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_cases.py $<TARGET_FILE:splice-lsp>)
-    add_test(NAME splice_task_cases
-      COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/task_cases.py $<TARGET_FILE:splice>)
-  endif()
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME splice_syntax_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/syntax_cases.py $<TARGET_FILE:splice>)
+  add_test(NAME splice_runtime_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime_cases.py $<TARGET_FILE:splice>)
+  add_test(NAME splice_runtime_fault_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime_fault_cases.py $<TARGET_FILE:splice>)
+  add_test(NAME splice_pty_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/pty_cases.py $<TARGET_FILE:splice>)
+  add_test(NAME splice_lsp_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_cases.py $<TARGET_FILE:splice-lsp>)
+  add_test(NAME splice_task_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/task_cases.py $<TARGET_FILE:splice>)
 endif()
 
 install(TARGETS splice RUNTIME DESTINATION bin)
