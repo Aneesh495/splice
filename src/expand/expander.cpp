@@ -685,6 +685,58 @@ std::vector<std::string> Expander::brace_expand(std::string_view word) const {
   return {std::string(word)};
 }
 
+
+std::string Expander::expand_operand(std::string_view operand, std::string& error) const {
+  std::string result;
+  bool had_unquoted = false;
+  bool had_quoted = false;
+  std::size_t index = 0;
+  while (index < operand.size()) {
+    const char value = operand[index];
+    if (value == '\'') {
+      ++index;
+      while (index < operand.size() && operand[index] != '\'') {
+        result.push_back(operand[index]);
+        ++index;
+      }
+      if (index < operand.size()) ++index;
+      continue;
+    }
+    if (value == '"') {
+      ++index;
+      std::string inner;
+      while (index < operand.size() && operand[index] != '"') {
+        if (operand[index] == '\\' && index + 1 < operand.size()) {
+          inner.push_back(operand[index]);
+          inner.push_back(operand[index + 1]);
+          index += 2;
+          continue;
+        }
+        inner.push_back(operand[index]);
+        ++index;
+      }
+      if (index < operand.size()) ++index;
+      result += expand_fragment(inner, true, had_unquoted, had_quoted, error, nullptr);
+      if (!error.empty()) return {};
+      continue;
+    }
+    std::string plain;
+    while (index < operand.size() && operand[index] != '\'' && operand[index] != '"') {
+      if (operand[index] == '\\' && index + 1 < operand.size()) {
+        plain.push_back(operand[index]);
+        plain.push_back(operand[index + 1]);
+        index += 2;
+        continue;
+      }
+      plain.push_back(operand[index]);
+      ++index;
+    }
+    result += expand_fragment(plain, false, had_unquoted, had_quoted, error, nullptr);
+    if (!error.empty()) return {};
+  }
+  return result;
+}
+
 std::string Expander::parameter(std::string_view expression, bool& defined,
                                 std::string& error) const {
   defined = true;
@@ -931,7 +983,8 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     // ## and %% are two-character operators; the pattern starts after both.
     const bool doubled = !colon && operation_view.size() > 1 &&
                          (operation_view.starts_with("##") || operation_view.starts_with("%%"));
-    const std::string operand(operation_view.substr((colon ? 2 : 1) + (doubled ? 1 : 0)));
+    const std::string operand = expand_operand(operation_view.substr((colon ? 2 : 1) + (doubled ? 1 : 0)), error);
+    if (!error.empty()) return {};
     const bool use_operand = !defined || (colon && current.empty());
     switch (action) {
       case '-': return use_operand ? operand : current;
