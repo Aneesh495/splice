@@ -115,10 +115,17 @@ def main() -> int:
     require(backtick.returncode == 0 and backtick.stdout == "hi\n[abc]\n[quoted]\nnested\n`literal`\n",
             "backquoted command substitution was not executed")
 
+    exit_trap = run('trap "echo bye" EXIT; echo hi; exit 3; echo never')
+    require(exit_trap.returncode == 3 and exit_trap.stdout == "hi\nbye\n",
+            "EXIT trap did not run when the shell exited")
+    subshell_trap = run("(trap 'echo sub' EXIT; echo in); echo \"$(trap 'echo cs' EXIT; echo inner)\"")
+    require(subshell_trap.stdout == "in\nsub\ninner\ncs\n",
+            "EXIT trap did not run when a subshell or command substitution finished")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 24 passed")
+    print("runtime cases: 25 passed")
     return 0
 
 
