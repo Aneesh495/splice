@@ -749,15 +749,82 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     return join_values(state_.positional, ifs.empty() ? " " : ifs.substr(0, 1));
   }
   if (!expression.empty() && std::isdigit(static_cast<unsigned char>(expression.front()))) {
+    std::size_t digits = 0;
+    while (digits < expression.size() &&
+           std::isdigit(static_cast<unsigned char>(expression[digits])) != 0) {
+      ++digits;
+    }
+    std::size_t number = 0;
     try {
-      const std::size_t number = std::stoul(std::string(expression));
-      if (number == 0) return state_.value("0");
-      if (number <= state_.positional.size()) return state_.positional[number - 1];
-      defined = false;
-      return {};
+      number = std::stoul(std::string(expression.substr(0, digits)));
     } catch (...) {
       error = "invalid positional parameter";
       return {};
+    }
+    std::string current;
+    if (number == 0) {
+      current = state_.value("0");
+      defined = true;
+    } else if (number <= state_.positional.size()) {
+      current = state_.positional[number - 1];
+      defined = true;
+    } else {
+      defined = false;
+    }
+    if (digits == expression.size()) return current;
+
+    const std::string_view operation_view = expression.substr(digits);
+    const std::string label(expression.substr(0, digits));
+    if (operation_view.starts_with(":")) {
+      const char second = operation_view.size() > 1 ? operation_view[1] : '\0';
+      if (second != '-' && second != '=' && second != '?' && second != '+') {
+        const std::string_view sub = operation_view.substr(1);
+        const std::size_t colon2 = sub.find(':');
+        long long offset = 0;
+        long long len = -1;
+        if (colon2 != std::string_view::npos) {
+          evaluate_arithmetic(sub.substr(0, colon2), offset, const_cast<ShellState*>(&state_));
+          evaluate_arithmetic(sub.substr(colon2 + 1), len, const_cast<ShellState*>(&state_));
+        } else {
+          evaluate_arithmetic(sub, offset, const_cast<ShellState*>(&state_));
+        }
+        const long long cur_len = static_cast<long long>(current.size());
+        if (offset < 0) offset = cur_len + offset;
+        if (offset < 0) offset = 0;
+        if (offset > cur_len) return {};
+        if (len < 0) return current.substr(static_cast<std::size_t>(offset));
+        return current.substr(static_cast<std::size_t>(offset), static_cast<std::size_t>(len));
+      }
+    }
+
+    const bool colon = operation_view.front() == ':';
+    if (operation_view.size() <= (colon ? 1u : 0u)) {
+      error = "malformed parameter expansion name";
+      return {};
+    }
+    const char action = operation_view[colon ? 1 : 0];
+    const bool doubled = !colon && operation_view.size() > 1 &&
+                         (operation_view.starts_with("##") || operation_view.starts_with("%%"));
+    const std::string operand(operation_view.substr((colon ? 2 : 1) + (doubled ? 1 : 0)));
+    const bool use_operand = !defined || (colon && current.empty());
+    switch (action) {
+      case '-': return use_operand ? operand : current;
+      case '=':
+        if (!use_operand) return current;
+        error = "cannot assign to positional parameter: " + label;
+        return {};
+      case '?':
+        if (use_operand) {
+          error = operand.empty() ? "parameter is required: " + label : operand;
+          return {};
+        }
+        return current;
+      case '+': return use_operand ? std::string{} : operand;
+      case '#': return trim_pattern(current, operand, operation_view.starts_with("##"), true);
+      case '%': return trim_pattern(current, operand, operation_view.starts_with("%%"), false);
+      default:
+        error = "unsupported parameter operator";
+        return {};
     }
   }
 
