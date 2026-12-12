@@ -958,7 +958,7 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
 
 std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
                                       bool& had_unquoted, bool& had_quoted,
-                                      std::string& error) const {
+                                      std::string& error, std::string* split_mask) const {
   std::string result;
   for (std::size_t index = 0; index < fragment.size();) {
     const char value = fragment[index];
@@ -966,6 +966,7 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
       const char next = fragment[index + 1];
       if (!quoted || next == '$' || next == '`' || next == '"' || next == '\\' || next == '\n') {
         result.push_back(next);
+        if (split_mask) split_mask->push_back('0');
         had_quoted = had_quoted || quoted;
         had_unquoted = had_unquoted || !quoted;
         index += 2;
@@ -1015,6 +1016,7 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
     }
     if (value != '$') {
       result.push_back(value);
+      if (split_mask) split_mask->push_back('0');
       had_quoted = had_quoted || quoted;
       had_unquoted = had_unquoted || !quoted;
       ++index;
@@ -1022,6 +1024,7 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
     }
     if (index + 1 >= fragment.size()) {
       result.push_back('$');
+      if (split_mask) split_mask->push_back('0');
       ++index;
       continue;
     }
@@ -1036,7 +1039,9 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
         error = "invalid arithmetic expression";
         return {};
       }
-      result += std::to_string(value_number);
+      const std::string number_text = std::to_string(value_number);
+      result += number_text;
+      if (split_mask) split_mask->append(number_text.size(), quoted ? '0' : '1');
       index = end + 2;
       had_quoted = had_quoted || quoted;
       had_unquoted = had_unquoted || !quoted;
@@ -1060,7 +1065,9 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
         error = "command substitution is unavailable in this context";
         return {};
       }
-      result += substitution_(body, status);
+      const std::string substituted = substitution_(body, status);
+      result += substituted;
+      if (split_mask) split_mask->append(substituted.size(), quoted ? '0' : '1');
       index = cursor;
       had_quoted = had_quoted || quoted;
       had_unquoted = had_unquoted || !quoted;
@@ -1090,11 +1097,14 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
       expression = std::string(fragment.substr(index + 1, end - index - 1));
     } else {
       result.push_back('$');
+      if (split_mask) split_mask->push_back('0');
       ++index;
       continue;
     }
     bool defined = false;
-    result += parameter(expression, defined, error);
+    const std::string parameter_text = parameter(expression, defined, error);
+    result += parameter_text;
+    if (split_mask) split_mask->append(parameter_text.size(), quoted ? '0' : '1');
     if (!error.empty()) return {};
     index = end;
     had_quoted = had_quoted || quoted;
@@ -1104,8 +1114,9 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
 }
 
 std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
-                                          bool had_quoted) const {
+                                          bool had_quoted, const std::string* split_mask) const {
   if (!had_unquoted) return {Field{std::move(value), had_quoted}};
+  const bool masked = split_mask != nullptr && split_mask->size() == value.size();
   const std::string ifs = state_.value("IFS");
   if (ifs.empty()) return {Field{std::move(value), had_quoted}};
   std::vector<Field> fields;
@@ -1114,8 +1125,10 @@ std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
     if (!current.empty() || !fields.empty()) fields.push_back(Field{std::move(current), had_quoted});
     current.clear();
   };
-  for (const char value_char : value) {
-    if (ifs.find(value_char) == std::string::npos) current.push_back(value_char);
+  for (std::size_t index = 0; index < value.size(); ++index) {
+    const char value_char = value[index];
+    const bool splittable = !masked || (*split_mask)[index] == '1';
+    if (!splittable || ifs.find(value_char) == std::string::npos) current.push_back(value_char);
     else flush();
   }
   flush();
@@ -1149,32 +1162,51 @@ std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had
 ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext context) const {
   ExpansionResult result;
   std::string value;
+  // split_mask marks, for each character of value, whether it came from an
+  // unquoted expansion and may therefore act as an IFS delimiter.
+  std::string split_mask;
   bool had_unquoted = false;
   bool had_quoted = false;
+  auto append_literal = [&](std::string_view text) {
+    value += text;
+    split_mask.append(text.size(), '0');
+  };
   for (const auto& part : word.parts) {
     if (part.kind == syntax::WordPartKind::SingleQuoted) {
-      value += part.text;
+      append_literal(part.text);
       had_quoted = true;
     } else if (part.kind == syntax::WordPartKind::Literal || part.kind == syntax::WordPartKind::DoubleQuoted) {
       const bool quoted = part.kind == syntax::WordPartKind::DoubleQuoted;
-      value += expand_fragment(part.text, quoted, had_unquoted, had_quoted, result.error);
+      std::string fragment_mask;
+      value += expand_fragment(part.text, quoted, had_unquoted, had_quoted, result.error, &fragment_mask);
+      split_mask += fragment_mask;
     } else if (part.kind == syntax::WordPartKind::Escaped) {
-      value += part.text;
+      append_literal(part.text);
       had_quoted = true;
     } else if (part.kind == syntax::WordPartKind::Parameter) {
       bool defined = false;
-      value += parameter(part.text, defined, result.error);
+      const std::string text = parameter(part.text, defined, result.error);
+      value += text;
+      split_mask.append(text.size(), '1');
       had_unquoted = true;
     } else if (part.kind == syntax::WordPartKind::Arithmetic || part.kind == syntax::WordPartKind::CommandSubstitution) {
       const std::string wrapper = part.kind == syntax::WordPartKind::Arithmetic ? "$((" + part.text + "))" : "$(" + part.text + ")";
-      value += expand_fragment(wrapper, false, had_unquoted, had_quoted, result.error);
+      std::string fragment_mask;
+      value += expand_fragment(wrapper, false, had_unquoted, had_quoted, result.error, &fragment_mask);
+      split_mask += fragment_mask;
     }
     if (!result.error.empty()) return result;
   }
   if (context != ExpansionContext::Prompt && !had_quoted && (value == "~" || value.starts_with("~/"))) {
     value = state_.value("HOME") + value.substr(1);
+    split_mask = std::string(value.size(), '0');
   }
-  result.fields = pathname_expand(split_fields(std::move(value), had_unquoted, had_quoted), had_unquoted);
+  if (context == ExpansionContext::Assignment) {
+    // Assignment values are neither field-split nor pathname-expanded.
+    result.fields = {Field{std::move(value), had_quoted}};
+    return result;
+  }
+  result.fields = pathname_expand(split_fields(std::move(value), had_unquoted, had_quoted, &split_mask), had_unquoted);
   if (context == ExpansionContext::Redirection && result.fields.size() != 1) {
     result.ambiguous = true;
     result.error = "redirection expands to more than one field";
