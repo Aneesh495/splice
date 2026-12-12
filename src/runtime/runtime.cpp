@@ -321,12 +321,23 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
     report_error("redirection failed for builtin");
     return 1;
   }
+  const auto readonly_assignment_failed = [&]() {
+    restore_parent_descriptors(saved);
+    report_error("assignment failed for readonly variable");
+    // Assigning to a readonly variable is an error that makes a
+    // non-interactive shell exit. Pipelines and background jobs run in a
+    // child process, so this only ends that child.
+    if (!state_.interactive_session) {
+      exit_requested_ = true;
+      fatal_readonly_ = true;
+      return 2;
+    }
+    return 1;
+  };
   for (const auto& [name, value] : command.assignments) {
     (void)value;
     if (state_.is_readonly(name)) {
-      restore_parent_descriptors(saved);
-      report_error("assignment failed for readonly variable");
-      return 1;
+      return readonly_assignment_failed();
     }
   }
   for (const auto& [name, value] : command.assignments) {
@@ -345,9 +356,7 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
       state_.set_array(name, std::move(elements));
     } else {
       if (!state_.set(name, value)) {
-        restore_parent_descriptors(saved);
-        report_error("assignment failed for readonly variable");
-        return 1;
+        return readonly_assignment_failed();
       }
     }
   }
@@ -369,6 +378,21 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
   const auto result = builtins::run(command.argv, context);
   restore_parent_descriptors(saved);
   if (result.request_exit) exit_requested_ = true;
+  // readonly and export are special built-ins: failing to assign a readonly
+  // variable makes a non-interactive shell exit.
+  if (result.status != 0 && !command.argv.empty() && !state_.interactive_session &&
+      (command.argv.front() == "readonly" || command.argv.front() == "export")) {
+    for (std::size_t i = 1; i < command.argv.size(); ++i) {
+      const std::string& operand = command.argv[i];
+      const std::size_t separator = operand.find('=');
+      const std::string var = operand.substr(0, separator);
+      if (separator != std::string::npos && state_.is_readonly(var)) {
+        exit_requested_ = true;
+        fatal_readonly_ = true;
+        return 2;
+      }
+    }
+  }
   // An assignment-only command reports the status of its last command substitution.
   if (command.argv.empty() && !command.assignments.empty() && command.saw_command_substitution) {
     return command.command_substitution_status;
@@ -906,7 +930,7 @@ int Runtime::execute_if(const syntax::CommandPtr& command) {
   int cond_status = 0;
   for (const auto& clause : command->if_cmd->clauses) {
     cond_status = execute_command(clause.condition);
-    if (exit_requested_) return fatal_expansion_ ? 2 : cond_status;
+    if (exit_requested_) return (fatal_readonly_ || fatal_expansion_) ? 2 : cond_status;
     if (cond_status == 0) {
       status = execute_command(clause.body);
       matched = true;
@@ -916,7 +940,7 @@ int Runtime::execute_if(const syntax::CommandPtr& command) {
   if (!matched && command->if_cmd->else_body) {
     status = execute_command(command->if_cmd->else_body);
   }
-  return exit_requested_ && fatal_expansion_ ? 2 : status;
+  return exit_requested_ && (fatal_readonly_ || fatal_expansion_) ? 2 : status;
 }
 
 int Runtime::execute_for(const syntax::CommandPtr& command) {
@@ -987,7 +1011,7 @@ int Runtime::execute_while(const syntax::CommandPtr& command) {
   int status = 0;
   while (true) {
     const int cond_status = execute_command(command->while_cmd->condition);
-    if (exit_requested_ && fatal_expansion_) return 2;
+    if (exit_requested_ && (fatal_readonly_ || fatal_expansion_)) return 2;
     if (exit_requested_ || state_.return_requested) break;
     if ((cond_status == 0) == until) break;
     if (command->while_cmd->body) {
@@ -1186,7 +1210,7 @@ int Runtime::execute_command(const syntax::CommandPtr& command) {
         fatal_expansion_ = true;
         status = 2;
       }
-      if (plan.negated && !fatal_expansion_) status = status == 0 ? 1 : 0;
+      if (plan.negated && !fatal_expansion_ && !fatal_readonly_) status = status == 0 ? 1 : 0;
       break;
     }
   }
