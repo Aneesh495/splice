@@ -120,10 +120,15 @@ def main() -> int:
     require(nested_quotes.returncode == 0 and nested_quotes.stdout == "[a b]\ndeep\nbq\n",
             "double quotes inside a substitution inside double quotes ended the outer quote")
 
+    ifs_split = run('x=" a  b "; printf "[%s]" $x; echo; IFS=:; y="a::b:"; printf "[%s]" $y; echo; '
+                        'IFS=" :"; z="a : : b:"; printf "[%s]" $z; echo; w="c "; printf "[%s]" $w""; echo')
+    require(ifs_split.stdout == "[a][b]\n[a][][b]\n[a][][b]\n[c][]\n",
+            "IFS field splitting produced empty or extra fields")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 25 passed")
+    print("runtime cases: 26 passed")
     return 0
 
 
