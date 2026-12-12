@@ -146,6 +146,11 @@ def main() -> int:
     require(ifs_split.stdout == "[a][b]\n[a][][b]\n[a][][b]\n[c][]\n",
             "IFS field splitting produced empty or extra fields")
 
+    arithmetic_dollar = run('n=4; echo $(( $n + 1 )); set -- a b; echo $(( $# )); '
+                            'false; echo $(( $? )); n=4; echo $(( ${n} + 1 )); echo $(( $(echo 6) + 1 ))')
+    require(arithmetic_dollar.returncode == 0 and arithmetic_dollar.stdout == "5\n2\n1\n5\n7\n",
+            "dollar expansions inside arithmetic expansion were not evaluated")
+
     nested_operand = run('y=deep; echo "${x:-${y}}" "${x:-$y}"; echo ${x:-${y}}; '
                          'echo "${x:-$(echo sub)}"; unset y; echo "${x:-${y:-fallback}}"')
     require(nested_operand.returncode == 0 and nested_operand.stdout == "deep deep\ndeep\nsub\nfallback\n",
@@ -179,7 +184,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 35 passed")
+    print("runtime cases: 36 passed")
     return 0
 
 
