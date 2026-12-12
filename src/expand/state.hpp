@@ -90,7 +90,8 @@ class ShellState {
   std::string current_directory;
 
   // True only for the interactive REPL. Scripts, -c, and piped stdin are non-interactive,
-  // and a non-interactive shell exits on an expansion error.
+  // and a non-interactive shell exits on an expansion error
+  // or when it assigns to a readonly variable.
   bool interactive_session{false};
   bool return_requested{false};
   int return_status{0};
