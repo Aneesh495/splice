@@ -181,10 +181,19 @@ def main() -> int:
     require(positional_ops.stdout == "[none][none][][none]\n[][d][yes][]\n[bc][ab][alt]\n[ten][en]\n",
             "operators on positional parameters were ignored")
 
+    printf_float = run('''printf "%f\\n" 1.5; printf "%5.2f|\\n" 3.14159; printf "%.0f %.3f\\n" 2.5 1; '''
+                       '''printf "%e %E %g %G\\n" 12345.678 0.0000123 100000 0.5; '''
+                       '''printf "%+f|% f|%-8.2f|\\n" 1.5 -1.5 3.14159; printf "%08.3f\\n" -2.5; '''
+                       '''printf "%g\\n" 1.5 2.25''')
+    require(printf_float.returncode == 0 and printf_float.stderr == "" and
+            printf_float.stdout == ("1.500000\n 3.14|\n2 1.000\n1.234568e+04 1.230000E-05 100000 0.5\n"
+                                    "+1.500000|-1.500000|3.14    |\n-002.500\n1.5\n2.25\n"),
+            "printf floating-point conversions were rejected as unsupported")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 36 passed")
+    print("runtime cases: 37 passed")
     return 0
 
 
