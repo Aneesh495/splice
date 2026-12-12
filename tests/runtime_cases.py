@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import pathlib
+import pathlib
 import subprocess
 import sys
 import tempfile
@@ -181,6 +182,12 @@ def main() -> int:
     require(positional_ops.stdout == "[none][none][][none]\n[][d][yes][]\n[bc][ab][alt]\n[ten][en]\n",
             "operators on positional parameters were ignored")
 
+    printf_bases = run('''printf "%d\\n" 0x10 0X1F +7 010 -0x10 -010 42 -3; '''
+                       '''printf "%x %o %u\\n" 0x10 010 +7; printf "[%5d]\\n" 0x10; '''
+                       '''printf "%d\\n" "'A"''')
+    require(printf_bases.returncode == 0 and
+            printf_bases.stdout == "16\n31\n7\n8\n-16\n-8\n42\n-3\n10 10 7\n[   16]\n65\n",
+            "printf integer conversions ignored hexadecimal, octal, signed, or character operands")
     command_v_status = run('command -v echo nosuch_a; echo rc=$?; command -v nosuch_a echo; echo rc=$?; '
                            'command -v nosuch_a nosuch_b; echo rc=$?; command -v echo; echo rc=$?; '
                            'command -V echo nosuch_a > /dev/null; echo rc=$?')
@@ -206,8 +213,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 37 passed")
-    print("runtime cases: 39 passed")
+    print("runtime cases: 44 passed")
     return 0
 
 
