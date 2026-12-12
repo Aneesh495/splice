@@ -328,6 +328,7 @@ int run_set(const std::vector<std::string>& argv, Context& context) {
     if (option == "-e" || option == "+e") context.state.set_option(expand::ShellOption::Errexit, enable);
     else if (option == "-u" || option == "+u") context.state.set_option(expand::ShellOption::Nounset, enable);
     else if (option == "-C" || option == "+C") context.state.set_option(expand::ShellOption::Noclobber, enable);
+    else if (option == "-f" || option == "+f") context.state.set_option(expand::ShellOption::Noglob, enable);
     else if (option == "-o" || option == "+o") {
       if (index + 1 >= argv.size()) return 2;
       const std::string_view name(argv[++index]);
@@ -335,6 +336,7 @@ int run_set(const std::vector<std::string>& argv, Context& context) {
       else if (name == "errexit") context.state.set_option(expand::ShellOption::Errexit, enable);
       else if (name == "nounset") context.state.set_option(expand::ShellOption::Nounset, enable);
       else if (name == "noclobber") context.state.set_option(expand::ShellOption::Noclobber, enable);
+      else if (name == "noglob") context.state.set_option(expand::ShellOption::Noglob, enable);
       else {
         error(context, "set: unsupported option");
         return 2;

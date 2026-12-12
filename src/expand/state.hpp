@@ -21,7 +21,8 @@ enum class ShellOption {
   Dotglob,
   Nullglob,
   Failglob,
-  Nocaseglob
+  Nocaseglob,
+  Noglob
 };
 
 struct Variable {
