@@ -861,7 +861,7 @@ int Runtime::execute_subshell(const syntax::CommandPtr& command) {
     expand::ShellState child_state = state_;
     Runtime child_runtime(child_state);
     const int status = child_runtime.execute_command(command->children.front());
-    _exit(status);
+    _exit(child_runtime.finish(status));
   }
   int status = 0;
   while (waitpid(pid, &status, 0) < 0) {
@@ -1187,6 +1187,19 @@ int Runtime::execute(const syntax::Program& program) {
   return status;
 }
 
+int Runtime::finish(int status) {
+  const auto found = state_.traps.find(0);
+  if (found == state_.traps.end()) return status;
+  const std::string action = found->second;
+  state_.traps.erase(found);
+  // The trap sees the status the shell is exiting with, and an exit inside
+  // the trap replaces that status.
+  state_.last_status = status;
+  exit_requested_ = false;
+  const int trap_status = execute_string(action);
+  return exit_requested_ ? trap_status : status;
+}
+
 int Runtime::execute_string(const std::string& script) {
   source::SourceBuffer source(script, "<eval>");
   syntax::Lexer lexer(source);
@@ -1216,7 +1229,7 @@ std::string Runtime::substitute(const std::string& source_text, int& status) {
     if (lexed.diagnostics.has_error() || parsed.diagnostics.has_error()) _exit(2);
     expand::ShellState child_state = state_;
     Runtime child_runtime(child_state);
-    _exit(child_runtime.execute(parsed.program));
+    _exit(child_runtime.finish(child_runtime.execute(parsed.program)));
   }
   close(output_pipe[1]);
   std::string result;

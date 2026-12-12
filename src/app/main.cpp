@@ -246,7 +246,7 @@ int run_interactive(const Options& options) {
     if (runtime.exit_requested()) break;
     editor.resume_input();
   }
-  return state.last_status;
+  return runtime.finish(state.last_status);
 }
 
 int run_format_cli(int argc, char** argv) {
@@ -471,5 +471,5 @@ int main(int argc, char** argv) {
     return 2;
   }
   runtime::Runtime runtime(state, options.trace_path.empty() ? nullptr : &trace);
-  return runtime.execute(parsed.program);
+  return runtime.finish(runtime.execute(parsed.program));
 }
