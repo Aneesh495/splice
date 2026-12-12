@@ -86,10 +86,15 @@ def main() -> int:
     read_case = run('read value; printf "[%s]\\n" "$value"', input_data="line\n")
     require(read_case.returncode == 0 and read_case.stdout == "[line]\n", "read builtin failed")
 
+    backtick = run('echo `echo hi`; x=`printf abc`; echo "[$x]"; echo "[`echo quoted`]"; '
+                   'echo `echo \\`echo nested\\``; echo \\`literal\\`')
+    require(backtick.returncode == 0 and backtick.stdout == "hi\n[abc]\n[quoted]\nnested\n`literal`\n",
+            "backquoted command substitution was not executed")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 19 passed")
+    print("runtime cases: 20 passed")
     return 0
 
 
