@@ -1114,7 +1114,22 @@ Result run(const std::vector<std::string>& argv, Context& context) {
     result.status = run_export(argv, context);
   } else if (name == "readonly") {
     for (std::size_t index = 1; index < argv.size(); ++index) {
-      if (!context.state.mark_readonly(argv[index])) result.status = 1;
+      const std::string& operand = argv[index];
+      const std::size_t separator = operand.find('=');
+      const std::string var = operand.substr(0, separator);
+      if (!expand::valid_name(var)) {
+        error(context, "readonly: " + operand + ": invalid identifier");
+        result.status = 1;
+        continue;
+      }
+      // readonly NAME=VALUE assigns the value and then marks NAME readonly.
+      if (separator != std::string::npos &&
+          !context.state.set(var, operand.substr(separator + 1))) {
+        error(context, "readonly: " + var + ": readonly variable");
+        result.status = 1;
+        continue;
+      }
+      if (!context.state.mark_readonly(var)) result.status = 1;
     }
   } else if (name == "unset") {
     for (std::size_t index = 1; index < argv.size(); ++index) {
