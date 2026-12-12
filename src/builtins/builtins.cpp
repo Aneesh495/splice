@@ -276,6 +276,35 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
         else if (specifier == 'x') ss << std::hex << val;
         else if (specifier == 'X') ss << std::hex << std::uppercase << val;
         output += ss.str();
+      } else if (specifier == 'f' || specifier == 'F' || specifier == 'e' || specifier == 'E' ||
+                 specifier == 'g' || specifier == 'G') {
+        // Floating-point conversions follow the C printf rules for flags, width, and precision.
+        double val = 0;
+        if (argument < argv.size()) {
+          const std::string& text = argv[argument++];
+          char* end = nullptr;
+          errno = 0;
+          const double parsed = std::strtod(text.c_str(), &end);
+          if (end != text.c_str()) val = parsed;
+        }
+        consumed_argument = true;
+        std::string conv = "%";
+        for (char flag : flags) {
+          if (flag == '-' || flag == '+' || flag == ' ' || flag == '#' || flag == '0') conv.push_back(flag);
+        }
+        if (width >= 0) conv += std::to_string(width);
+        if (precision >= 0) conv += "." + std::to_string(precision);
+        conv.push_back(specifier);
+        char buffer[512];
+        const int written = std::snprintf(buffer, sizeof(buffer), conv.c_str(), val);
+        if (written > 0 && static_cast<std::size_t>(written) < sizeof(buffer)) {
+          output.append(buffer, static_cast<std::size_t>(written));
+        } else if (written > 0) {
+          std::string big(static_cast<std::size_t>(written) + 1, '\0');
+          std::snprintf(big.data(), big.size(), conv.c_str(), val);
+          big.resize(static_cast<std::size_t>(written));
+          output += big;
+        }
       } else {
         error(context, "printf: unsupported format specifier");
         return 2;
