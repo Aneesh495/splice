@@ -1301,7 +1301,8 @@ std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
 }
 
 std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had_unquoted) const {
-  if (!had_unquoted) return fields;
+  // set -f (noglob) disables pathname expansion.
+  if (!had_unquoted || state_.option(ShellOption::Noglob)) return fields;
   std::vector<Field> result;
   for (const auto& field : fields) {
     if (!has_pattern(field.value)) {
