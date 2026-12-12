@@ -115,10 +115,15 @@ def main() -> int:
     require(backtick.returncode == 0 and backtick.stdout == "hi\n[abc]\n[quoted]\nnested\n`literal`\n",
             "backquoted command substitution was not executed")
 
+    nested_quotes = run('printf "[%s]" "$(echo "a b")"; echo; echo "$(echo "$(echo deep)")"; '
+                        'echo "`echo "bq"`"')
+    require(nested_quotes.returncode == 0 and nested_quotes.stdout == "[a b]\ndeep\nbq\n",
+            "double quotes inside a substitution inside double quotes ended the outer quote")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 24 passed")
+    print("runtime cases: 25 passed")
     return 0
 
 
