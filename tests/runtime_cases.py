@@ -188,6 +188,11 @@ def main() -> int:
     require(printf_bases.returncode == 0 and
             printf_bases.stdout == "16\n31\n7\n8\n-16\n-8\n42\n-3\n10 10 7\n[   16]\n65\n",
             "printf integer conversions ignored hexadecimal, octal, signed, or character operands")
+    command_v_status = run('command -v echo nosuch_a; echo rc=$?; command -v nosuch_a echo; echo rc=$?; '
+                           'command -v nosuch_a nosuch_b; echo rc=$?; command -v echo; echo rc=$?; '
+                           'command -V echo nosuch_a > /dev/null; echo rc=$?')
+    require(command_v_status.stdout == "echo\nrc=0\necho\nrc=0\nrc=1\necho\nrc=0\nrc=0\n",
+            "command -v/-V with several operands did not report whether any operand was found")
     quoted_paren = run('echo $(echo "a)b"); echo "$(echo \'a)b\')"; '
                        'echo "$(echo a\\)b)"; x="$(echo "a)b")"; echo "$x"; '
                        'echo "prefix$(echo ")")suffix"; echo "$( (echo ")") )"')
@@ -208,8 +213,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 37 passed")
-    print("runtime cases: 39 passed")
+    print("runtime cases: 44 passed")
     return 0
 
 
