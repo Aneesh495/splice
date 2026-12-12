@@ -182,9 +182,10 @@ def main() -> int:
             "operators on positional parameters were ignored")
 
     option_flags = run('echo "[$-][${-}]"; set -e; echo "[$-]"; set +e; set -u; echo "[$-]"; '
-                       'set +u; set -C; echo "[$-]"; set +C; set -e; set +e; echo "[$-]"')
+                       'set +u; set -C; echo "[$-]"; set +C; set -e; set +e; echo "[$-]"; '
+                       'set -f; echo "[$-]"; set +f; echo "[$-]"')
     require(option_flags.returncode == 0 and option_flags.stderr == "" and
-            option_flags.stdout == "[][]\n[e]\n[u]\n[C]\n[]\n",
+            option_flags.stdout == "[][]\n[e]\n[u]\n[C]\n[]\n[f]\n[]\n",
             "$- did not expand to the current shell option flags")
     quoted_paren = run('echo $(echo "a)b"); echo "$(echo \'a)b\')"; '
                        'echo "$(echo a\\)b)"; x="$(echo "a)b")"; echo "$x"; '
