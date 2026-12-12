@@ -151,10 +151,17 @@ def main() -> int:
     require(arithmetic_dollar.returncode == 0 and arithmetic_dollar.stdout == "5\n2\n1\n5\n7\n",
             "dollar expansions inside arithmetic expansion were not evaluated")
 
+    positional_ops = run('set --; printf "[%s][%s][%s][%s]\\n" "${1-none}" "${1:-none}" "${1+set}" "${2-none}"; '
+                         'set -- "" x; printf "[%s][%s][%s][%s]\\n" "${1-d}" "${1:-d}" "${1+yes}" "${1:+yes}"; '
+                         'set -- abc; printf "[%s][%s][%s]\\n" "${1#a}" "${1%c}" "${1:+alt}"; '
+                         'set -- 1 2 3 4 5 6 7 8 9 ten; printf "[%s][%s]\\n" "${10}" "${10#t}"')
+    require(positional_ops.stdout == "[none][none][][none]\n[][d][yes][]\n[bc][ab][alt]\n[ten][en]\n",
+            "operators on positional parameters were ignored")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 31 passed")
+    print("runtime cases: 32 passed")
     return 0
 
 
