@@ -56,6 +56,51 @@ bool number_ll(std::string_view value, long long& output, int base = 10) {
   return result.ec == std::errc{} && result.ptr == end;
 }
 
+
+// printf numeric operands accept an optional sign, 0x/0X hexadecimal, a
+// leading-zero octal form, and a leading quote that yields a character value.
+bool printf_integer(std::string_view value, long long& output) {
+  std::size_t index = 0;
+  while (index < value.size() && (value[index] == ' ' || value[index] == '\t' || value[index] == '\n')) ++index;
+  bool negative = false;
+  if (index < value.size() && (value[index] == '+' || value[index] == '-')) {
+    negative = value[index] == '-';
+    ++index;
+  }
+  if (index < value.size() && (value[index] == '\'' || value[index] == '"')) {
+    ++index;
+    if (index >= value.size()) return false;
+    unsigned char ch = static_cast<unsigned char>(value[index++]);
+    if (ch == '\\' && index < value.size()) {
+      const char escaped = value[index++];
+      switch (escaped) {
+        case 'n': ch = '\n'; break;
+        case 't': ch = '\t'; break;
+        case 'r': ch = '\r'; break;
+        case '\\': ch = '\\'; break;
+        case '0': ch = '\0'; break;
+        default: ch = static_cast<unsigned char>(escaped); break;
+      }
+    }
+    output = negative ? -static_cast<long long>(ch) : static_cast<long long>(ch);
+    return true;
+  }
+  int base = 10;
+  if (index + 1 < value.size() && value[index] == '0' && (value[index + 1] == 'x' || value[index + 1] == 'X')) {
+    base = 16;
+    index += 2;
+  } else if (index + 1 < value.size() && value[index] == '0' && value[index + 1] >= '0' && value[index + 1] <= '9') {
+    base = 8;
+  }
+  if (index >= value.size()) return false;
+  unsigned long long magnitude = 0;
+  const auto result = std::from_chars(value.data() + index, value.data() + value.size(), magnitude, base);
+  if (result.ec != std::errc{} || result.ptr == value.data() + index) return false;
+  const long long signed_value = static_cast<long long>(magnitude);
+  output = negative ? -signed_value : signed_value;
+  return true;
+}
+
 std::string shell_escape(std::string_view value) {
   if (value.empty()) return "''";
   bool safe = true;
@@ -207,7 +252,7 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
         output.push_back(val.empty() ? '\0' : val.front());
       } else if (specifier == 'd' || specifier == 'i') {
         long long val = 0;
-        if (argument < argv.size()) number_ll(argv[argument++], val);
+        if (argument < argv.size()) printf_integer(argv[argument++], val);
         consumed_argument = true;
         std::string val_str = std::to_string(val);
         if (width > 0 && static_cast<int>(val_str.size()) < width) {
@@ -221,7 +266,7 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
         unsigned long long val = 0;
         if (argument < argv.size()) {
           long long signed_val = 0;
-          number_ll(argv[argument++], signed_val);
+          printf_integer(argv[argument++], signed_val);
           val = static_cast<unsigned long long>(signed_val);
         }
         consumed_argument = true;
