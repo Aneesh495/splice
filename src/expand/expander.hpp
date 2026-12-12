@@ -20,6 +20,9 @@ struct ExpansionResult {
   std::vector<Field> fields;
   std::string error;
   bool ambiguous{false};
+  // Status of the last command substitution performed while expanding this word.
+  bool saw_command_substitution{false};
+  int command_substitution_status{0};
 
   [[nodiscard]] bool ok() const noexcept { return error.empty(); }
 };
@@ -58,6 +61,8 @@ class Expander {
 
   ShellState& state_;
   CommandSubstitution substitution_;
+  mutable bool substitution_seen_{false};
+  mutable int substitution_status_{0};
 };
 
 }  // namespace splice_shell::expand
