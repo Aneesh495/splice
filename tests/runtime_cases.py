@@ -186,11 +186,28 @@ def main() -> int:
                            'command -V echo nosuch_a > /dev/null; echo rc=$?')
     require(command_v_status.stdout == "echo\nrc=0\necho\nrc=0\nrc=1\necho\nrc=0\nrc=0\n",
             "command -v/-V with several operands did not report whether any operand was found")
+    quoted_paren = run('echo $(echo "a)b"); echo "$(echo \'a)b\')"; '
+                       'echo "$(echo a\\)b)"; x="$(echo "a)b")"; echo "$x"; '
+                       'echo "prefix$(echo ")")suffix"; echo "$( (echo ")") )"')
+    require(quoted_paren.returncode == 0 and
+            quoted_paren.stdout == 'a)b\na)b\na)b\na)b\nprefix)suffix\n)\n',
+            "a quoted or escaped ) inside a command substitution ended the substitution")
+
+    with tempfile.TemporaryDirectory() as glob_dir:
+        pathlib.Path(glob_dir, "aa.txt").touch()
+        pathlib.Path(glob_dir, "ab.txt").touch()
+        noglob = run('echo a*.txt; set -f; echo a*.txt; set +f; echo a*.txt; '
+                    'set -o noglob; echo a*.txt; set +o noglob; echo a*.txt; '
+                    'set -f; echo *; set -f; echo done', cwd=pathlib.Path(glob_dir))
+    require(noglob.returncode == 0 and noglob.stderr == "" and
+            noglob.stdout == "aa.txt ab.txt\na*.txt\naa.txt ab.txt\na*.txt\naa.txt ab.txt\n*\ndone\n",
+            "set -f and set -o noglob did not disable pathname expansion")
 
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
     print("runtime cases: 37 passed")
+    print("runtime cases: 39 passed")
     return 0
 
 
