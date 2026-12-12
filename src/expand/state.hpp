@@ -89,6 +89,9 @@ class ShellState {
   std::string last_argument;
   std::string current_directory;
 
+  // True only for the interactive REPL. Scripts, -c, and piped stdin are non-interactive,
+  // and a non-interactive shell exits when it assigns to a readonly variable.
+  bool interactive_session{false};
   bool return_requested{false};
   int return_status{0};
   int break_levels{0};

@@ -128,9 +128,20 @@ def main() -> int:
     require(subshell_trap.stdout == "in\nsub\ninner\ncs\n",
             "EXIT trap did not run when a subshell or command substitution finished")
 
-    readonly_assign = run('readonly x=1; x=2; echo "x=$x"; readonly y=3 z=4; echo "$y $z"')
-    require(readonly_assign.stdout == "x=1\n3 4\n" and "readonly variable" in readonly_assign.stderr,
+    readonly_assign = run('readonly y=3 z=4; echo "$y $z"; readonly y=5; echo "y=$y"')
+    require(readonly_assign.stdout == "3 4\n" and readonly_assign.returncode == 2 and
+            "readonly variable" in readonly_assign.stderr,
             "readonly NAME=VALUE did not assign and protect the variable")
+    readonly_write = run('readonly x=1; echo before; x=2; echo "x=$x"')
+    require(readonly_write.stdout == "before\n" and readonly_write.returncode == 2 and
+            "readonly variable" in readonly_write.stderr,
+            "assigning to a readonly variable did not stop a non-interactive shell")
+    readonly_subshell = run('readonly x=1; (x=2); echo "x=$x"; echo $(x=2; echo sub); echo after')
+    require(readonly_subshell.stdout == "x=1\n\nafter\n" and readonly_subshell.returncode == 0,
+            "a readonly assignment failure inside a subshell stopped the parent shell")
+    readonly_or = run('readonly x=1; x=2 || echo or; echo after')
+    require(readonly_or.stdout == "" and readonly_or.returncode == 2,
+            "a readonly assignment failure on the left of || did not stop the shell")
 
     nested_quotes = run('printf "[%s]" "$(echo "a b")"; echo; echo "$(echo "$(echo deep)")"; '
                         'echo "`echo "bq"`"')
@@ -227,7 +238,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 46 passed")
+    print("runtime cases: 49 passed")
     return 0
 
 
