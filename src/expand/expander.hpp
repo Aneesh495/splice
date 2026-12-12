@@ -9,7 +9,7 @@
 
 namespace splice_shell::expand {
 
-enum class ExpansionContext { CommandWord, Assignment, Redirection, HereDocument, Prompt };
+enum class ExpansionContext { CommandWord, Assignment, Redirection, HereDocument, Prompt, Pattern };
 
 struct Field {
   std::string value;
