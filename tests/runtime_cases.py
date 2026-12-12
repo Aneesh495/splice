@@ -86,6 +86,11 @@ def main() -> int:
     read_case = run('read value; printf "[%s]\\n" "$value"', input_data="line\n")
     require(read_case.returncode == 0 and read_case.stdout == "[line]\n", "read builtin failed")
 
+    unquoted_names = run('greeting=hello; printf "[%s][%s]\n" $greeting $greeting_extra; '
+                         'set -- a b c d e f g h i j k; printf "[%s][%s]\n" $10 ${10}')
+    require(unquoted_names.stdout == "[hello][]\n[a0][j]\n",
+            "unquoted $name did not take the whole variable name")
+
     with tempfile.TemporaryDirectory() as case_dir:
         (pathlib.Path(case_dir) / "notes.txt").write_text("")
         case_glob = run('case abc in *) echo star;; esac; case notes.txt in *.txt) echo txt;; esac; '
@@ -97,7 +102,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 20 passed")
+    print("runtime cases: 21 passed")
     return 0
 
 
