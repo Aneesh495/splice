@@ -744,6 +744,16 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
   if (expression == "$") return std::to_string(state_.shell_pid);
   if (expression == "!") return std::to_string(state_.last_background_pid);
   if (expression == "#") return std::to_string(state_.positional.size());
+  if (expression == "-") {
+    // $- lists the single-letter options that are currently set.
+    std::string flags;
+    if (state_.option(ShellOption::Errexit)) flags.push_back('e');
+    if (state_.option(ShellOption::Noglob)) flags.push_back('f');
+    if (state_.option(ShellOption::Nounset)) flags.push_back('u');
+    if (state_.option(ShellOption::Noclobber)) flags.push_back('C');
+    defined = true;
+    return flags;
+  }
   if (expression == "@" || expression == "*") {
     const std::string ifs = state_.value("IFS");
     return join_values(state_.positional, ifs.empty() ? " " : ifs.substr(0, 1));
