@@ -75,6 +75,11 @@ bool Lexer::scan_balanced(std::size_t open_start, std::size_t content_start,
       ++cursor;
       continue;
     }
+    if (value == '\\' && cursor + 1 < input_.size()) {
+      // An escaped character, including an escaped quote, is literal.
+      cursor += 2;
+      continue;
+    }
     if (value == '\'') {
       single = true;
       ++cursor;
@@ -349,6 +354,26 @@ bool Lexer::scan_word(LexResult& result) {
       while (!at_end()) {
         if (peek() == '\\' && peek(1) != '\0') {
           offset_ += 2;
+          continue;
+        }
+        // A command substitution inside double quotes is parsed as its own
+        // command, so quotes inside it do not close the outer double quote.
+        if (peek() == '$' && peek(1) == '(') {
+          std::string ignored;
+          offset_ += 2;
+          if (!scan_balanced(offset_ - 2, offset_, ")", ignored, result.diagnostics)) {
+            result.incomplete = true;
+            return false;
+          }
+          continue;
+        }
+        if (peek() == '`') {
+          ++offset_;
+          while (!at_end() && peek() != '`') {
+            if (peek() == '\\' && peek(1) != '\0') offset_ += 2;
+            else ++offset_;
+          }
+          if (!at_end()) ++offset_;
           continue;
         }
         if (peek() == '"') break;
