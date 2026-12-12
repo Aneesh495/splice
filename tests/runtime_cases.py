@@ -181,10 +181,17 @@ def main() -> int:
     require(positional_ops.stdout == "[none][none][][none]\n[][d][yes][]\n[bc][ab][alt]\n[ten][en]\n",
             "operators on positional parameters were ignored")
 
+    quoted_paren = run('echo $(echo "a)b"); echo "$(echo \'a)b\')"; '
+                       'echo "$(echo a\\)b)"; x="$(echo "a)b")"; echo "$x"; '
+                       'echo "prefix$(echo ")")suffix"; echo "$( (echo ")") )"')
+    require(quoted_paren.returncode == 0 and
+            quoted_paren.stdout == 'a)b\na)b\na)b\na)b\nprefix)suffix\n)\n',
+            "a quoted or escaped ) inside a command substitution ended the substitution")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 36 passed")
+    print("runtime cases: 37 passed")
     return 0
 
 
