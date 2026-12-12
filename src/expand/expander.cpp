@@ -748,6 +748,7 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     // $- lists the single-letter options that are currently set.
     std::string flags;
     if (state_.option(ShellOption::Errexit)) flags.push_back('e');
+    if (state_.option(ShellOption::Noglob)) flags.push_back('f');
     if (state_.option(ShellOption::Nounset)) flags.push_back('u');
     if (state_.option(ShellOption::Noclobber)) flags.push_back('C');
     defined = true;
