@@ -1117,24 +1117,62 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
 }
 
 std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
-                                          bool had_quoted, const std::string* split_mask) const {
+                                          bool had_quoted, const std::string* split_mask,
+                                          bool quoted_empty_at_end) const {
   if (!had_unquoted) return {Field{std::move(value), had_quoted}};
   const bool masked = split_mask != nullptr && split_mask->size() == value.size();
   const std::string ifs = state_.value("IFS");
   if (ifs.empty()) return {Field{std::move(value), had_quoted}};
+  // POSIX field splitting:
+  // - IFS whitespace (space, tab, newline) at the beginning or end is ignored,
+  //   and a run of it only delimits fields.
+  // - An IFS character that is not whitespace delimits a field together with
+  //   adjacent IFS whitespace, and can produce empty fields. A trailing
+  //   non-whitespace delimiter does not produce a trailing empty field.
+  auto splittable = [&](std::size_t i) { return !masked || (*split_mask)[i] == '1'; };
+  auto is_ifs = [&](std::size_t i) {
+    return splittable(i) && ifs.find(value[i]) != std::string::npos;
+  };
+  auto is_ifs_ws = [&](std::size_t i) {
+    const char c = value[i];
+    return is_ifs(i) && (c == ' ' || c == '\t' || c == '\n');
+  };
+  auto is_ifs_nonws = [&](std::size_t i) { return is_ifs(i) && !is_ifs_ws(i); };
+
   std::vector<Field> fields;
   std::string current;
-  auto flush = [&]() {
-    if (!current.empty() || !fields.empty()) fields.push_back(Field{std::move(current), had_quoted});
-    current.clear();
-  };
-  for (std::size_t index = 0; index < value.size(); ++index) {
-    const char value_char = value[index];
-    const bool splittable = !masked || (*split_mask)[index] == '1';
-    if (!splittable || ifs.find(value_char) == std::string::npos) current.push_back(value_char);
-    else flush();
+  std::size_t index = 0;
+  while (index < value.size() && is_ifs_ws(index)) ++index;
+  while (index < value.size()) {
+    if (is_ifs_nonws(index)) {
+      fields.push_back(Field{std::move(current), had_quoted});
+      current.clear();
+      ++index;
+      while (index < value.size() && is_ifs_ws(index)) ++index;
+      continue;
+    }
+    if (is_ifs_ws(index)) {
+      while (index < value.size() && is_ifs_ws(index)) ++index;
+      if (index == value.size()) break;
+      if (is_ifs_nonws(index)) continue;
+      if (!current.empty()) {
+        fields.push_back(Field{std::move(current), had_quoted});
+        current.clear();
+      }
+      continue;
+    }
+    current.push_back(value[index]);
+    ++index;
   }
-  flush();
+  if (!current.empty()) fields.push_back(Field{std::move(current), had_quoted});
+  // A quoted empty string after a trailing delimiter still forms a field:
+  // x='a '; printf '%s' $x'' prints an empty argument after "a".
+  if (quoted_empty_at_end && !value.empty()) {
+    std::size_t last = value.size() - 1;
+    const bool last_delim = (!masked || (*split_mask)[last] == '1') &&
+                            ifs.find(value[last]) != std::string::npos;
+    if (last_delim) fields.push_back(Field{"", true});
+  }
   if (fields.empty() && had_quoted) fields.push_back(Field{"", true});
   return fields;
 }
@@ -1305,7 +1343,13 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
     result.fields = {Field{std::move(value), had_quoted}};
     return result;
   }
-  result.fields = pathname_expand(split_fields(std::move(value), had_unquoted, had_quoted, &split_mask), had_unquoted);
+  bool quoted_empty_at_end = false;
+  if (!word.parts.empty()) {
+    const auto& last = word.parts.back();
+    quoted_empty_at_end = (last.kind == syntax::WordPartKind::SingleQuoted ||
+                           last.kind == syntax::WordPartKind::DoubleQuoted) && last.text.empty();
+  }
+  result.fields = pathname_expand(split_fields(std::move(value), had_unquoted, had_quoted, &split_mask, quoted_empty_at_end), had_unquoted);
   if (context == ExpansionContext::Redirection && result.fields.size() != 1) {
     result.ambiguous = true;
     result.error = "redirection expands to more than one field";
