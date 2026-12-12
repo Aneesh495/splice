@@ -46,6 +46,8 @@ class Runtime {
   [[nodiscard]] int execute(const syntax::Program& program);
   [[nodiscard]] int execute_command(const syntax::CommandPtr& command);
   [[nodiscard]] int execute_string(const std::string& script);
+  // Runs the EXIT trap, if one is set, and returns the exit status.
+  [[nodiscard]] int finish(int status);
   [[nodiscard]] std::string substitute(const std::string& source, int& status);
   void reap_nonblocking();
   [[nodiscard]] const std::map<int, Job>& jobs() const noexcept { return jobs_; }
