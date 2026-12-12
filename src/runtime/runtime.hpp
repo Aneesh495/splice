@@ -100,6 +100,7 @@ class Runtime {
   std::map<pid_t, int> pid_to_job_;
   int next_job_id_{1};
   bool interactive_{false};
+  bool fatal_expansion_{false};
   bool exit_requested_{false};
   int shell_terminal_{0};
   int signal_read_{-1};
