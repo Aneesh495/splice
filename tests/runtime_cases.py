@@ -182,6 +182,12 @@ def main() -> int:
     require(positional_ops.stdout == "[none][none][][none]\n[][d][yes][]\n[bc][ab][alt]\n[ten][en]\n",
             "operators on positional parameters were ignored")
 
+    option_flags = run('echo "[$-][${-}]"; set -e; echo "[$-]"; set +e; set -u; echo "[$-]"; '
+                       'set +u; set -C; echo "[$-]"; set +C; set -e; set +e; echo "[$-]"; '
+                       'set -f; echo "[$-]"; set +f; echo "[$-]"')
+    require(option_flags.returncode == 0 and option_flags.stderr == "" and
+            option_flags.stdout == "[][]\n[e]\n[u]\n[C]\n[]\n[f]\n[]\n",
+            "$- did not expand to the current shell option flags")
     printf_float = run('''printf "%f\\n" 1.5; printf "%5.2f|\\n" 3.14159; printf "%.0f %.3f\\n" 2.5 1; '''
                        '''printf "%e %E %g %G\\n" 12345.678 0.0000123 100000 0.5; '''
                        '''printf "%+f|% f|%-8.2f|\\n" 1.5 -1.5 3.14159; printf "%08.3f\\n" -2.5; '''
@@ -221,7 +227,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 45 passed")
+    print("runtime cases: 46 passed")
     return 0
 
 
