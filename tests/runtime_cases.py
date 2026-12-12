@@ -120,6 +120,13 @@ def main() -> int:
     require(command_v.stdout == "printf\nrc=1\nprintf is a shell builtin\nf\n" and command_v.stderr == "",
             "command -v/-V did not look up builtins and functions")
 
+    exit_trap = run('trap "echo bye" EXIT; echo hi; exit 3; echo never')
+    require(exit_trap.returncode == 3 and exit_trap.stdout == "hi\nbye\n",
+            "EXIT trap did not run when the shell exited")
+    subshell_trap = run("(trap 'echo sub' EXIT; echo in); echo \"$(trap 'echo cs' EXIT; echo inner)\"")
+    require(subshell_trap.stdout == "in\nsub\ninner\ncs\n",
+            "EXIT trap did not run when a subshell or command substitution finished")
+
     readonly_assign = run('readonly x=1; x=2; echo "x=$x"; readonly y=3 z=4; echo "$y $z"')
     require(readonly_assign.stdout == "x=1\n3 4\n" and "readonly variable" in readonly_assign.stderr,
             "readonly NAME=VALUE did not assign and protect the variable")
@@ -142,7 +149,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 29 passed")
+    print("runtime cases: 30 passed")
     return 0
 
 
