@@ -151,6 +151,11 @@ def main() -> int:
     require(arithmetic_dollar.returncode == 0 and arithmetic_dollar.stdout == "5\n2\n1\n5\n7\n",
             "dollar expansions inside arithmetic expansion were not evaluated")
 
+    nested_operand = run('y=deep; echo "${x:-${y}}" "${x:-$y}"; echo ${x:-${y}}; '
+                         'echo "${x:-$(echo sub)}"; unset y; echo "${x:-${y:-fallback}}"')
+    require(nested_operand.returncode == 0 and nested_operand.stdout == "deep deep\ndeep\nsub\nfallback\n",
+            "operand of a parameter expansion was not expanded")
+
     pattern_question = run('x=abcdef; echo "${x#?bc}" "${x%de?}" "${x#a?}" "${x%?}" '
                            '"${x##?}" "${x%%?}" "${x#???}"; echo ${x#?}')
     require(pattern_question.stdout == "def abc cdef abcde bcdef abcde def\nbcdef\n",
@@ -179,7 +184,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 35 passed")
+    print("runtime cases: 36 passed")
     return 0
 
 
