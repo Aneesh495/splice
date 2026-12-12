@@ -262,7 +262,25 @@ def main() -> int:
     require(unset_child.stdout == "after\ndone\n" and unset_child.returncode == 0,
             "an expansion error in a subshell or pipeline stopped the parent shell")
 
-    print("runtime cases: 54 passed")
+    readonly_unset = run('readonly x=1; echo before; unset x; echo after')
+    require(readonly_unset.stdout == "before\n" and readonly_unset.returncode == 2 and
+            "read only" in readonly_unset.stderr,
+            "unsetting a readonly variable did not stop a non-interactive shell")
+    readonly_unset_or = run('readonly x=1; unset -v x || echo or; echo after')
+    require(readonly_unset_or.stdout == "" and readonly_unset_or.returncode == 2,
+            "a readonly unset failure on the left of || did not stop the shell")
+    readonly_unset_child = run('readonly x=1; (unset x); echo "sub=$?"; unset x | cat; echo "pipe=$?"; echo after')
+    require(readonly_unset_child.stdout == "sub=2\npipe=0\nafter\n" and
+            readonly_unset_child.returncode == 0,
+            "a readonly unset failure inside a subshell or pipeline stopped the parent shell")
+    readonly_unset_fn = run('readonly x=1; unset -f x; echo "fn=$? x=$x"')
+    require(readonly_unset_fn.stdout == "fn=1 x=1\n" and readonly_unset_fn.returncode == 0,
+            "unset -f on a readonly name changed the shell exit")
+    plain_unset = run('y=2; unset y; echo "after=$? [$y]"')
+    require(plain_unset.stdout == "after=0 []\n" and plain_unset.returncode == 0,
+            "unsetting an ordinary variable failed")
+
+    print("runtime cases: 59 passed")
     return 0
 
 
