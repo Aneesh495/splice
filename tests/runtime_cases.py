@@ -110,10 +110,15 @@ def main() -> int:
     require(case_glob.stdout == "star\ntxt\nvar\n",
             "case patterns were pathname-expanded against the working directory")
 
+    backtick = run('echo `echo hi`; x=`printf abc`; echo "[$x]"; echo "[`echo quoted`]"; '
+                   'echo `echo \\`echo nested\\``; echo \\`literal\\`')
+    require(backtick.returncode == 0 and backtick.stdout == "hi\n[abc]\n[quoted]\nnested\n`literal`\n",
+            "backquoted command substitution was not executed")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 23 passed")
+    print("runtime cases: 24 passed")
     return 0
 
 
