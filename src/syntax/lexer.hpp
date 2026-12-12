@@ -27,6 +27,7 @@ class Lexer {
   bool scan_operator(LexResult& result);
   bool scan_word(LexResult& result);
   bool scan_parameter(Word& word, source::Diagnostics& diagnostics);
+  bool scan_backtick(Word& word, source::Diagnostics& diagnostics);
   bool scan_command_substitution(Word& word, source::Diagnostics& diagnostics);
   bool scan_arithmetic(Word& word, source::Diagnostics& diagnostics);
   bool scan_balanced(std::size_t open_start, std::size_t content_start,

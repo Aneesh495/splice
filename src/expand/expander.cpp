@@ -976,6 +976,47 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
         continue;
       }
     }
+    if (quoted && value == '`') {
+      // Backquoted command substitution inside double quotes. Backslashes
+      // escape $, `, and \ and are removed before the command is parsed.
+      std::string body;
+      std::size_t cursor = index + 1;
+      bool closed = false;
+      while (cursor < fragment.size()) {
+        const char inner = fragment[cursor];
+        if (inner == '\\' && cursor + 1 < fragment.size()) {
+          const char next = fragment[cursor + 1];
+          if (next == '$' || next == '`' || next == '\\') {
+            body.push_back(next);
+            cursor += 2;
+            continue;
+          }
+          if (next == '\n') {
+            cursor += 2;
+            continue;
+          }
+        }
+        if (inner == '`') {
+          closed = true;
+          break;
+        }
+        body.push_back(inner);
+        ++cursor;
+      }
+      if (!closed) {
+        error = "unterminated command substitution";
+        return {};
+      }
+      if (!substitution_) {
+        error = "command substitution is unavailable in this context";
+        return {};
+      }
+      int status = 0;
+      result += substitution_(body, status);
+      index = cursor + 1;
+      had_quoted = true;
+      continue;
+    }
     if (value != '$') {
       result.push_back(value);
       if (split_mask) split_mask->push_back('0');
