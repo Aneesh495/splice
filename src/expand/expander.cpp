@@ -1133,6 +1133,11 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
   if (context != ExpansionContext::Prompt && !had_quoted && (value == "~" || value.starts_with("~/"))) {
     value = state_.value("HOME") + value.substr(1);
   }
+  if (context == ExpansionContext::Pattern) {
+    // Case patterns are expanded but never field-split or pathname-expanded.
+    result.fields.push_back(Field{std::move(value), had_quoted});
+    return result;
+  }
   result.fields = pathname_expand(split_fields(std::move(value), had_unquoted, had_quoted), had_unquoted);
   if (context == ExpansionContext::Redirection && result.fields.size() != 1) {
     result.ambiguous = true;

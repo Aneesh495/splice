@@ -1004,7 +1004,7 @@ int Runtime::execute_case(const syntax::CommandPtr& command) {
     bool matched = fallthrough;
     if (!matched) {
       for (const auto& pat_word : item.patterns) {
-        auto pat_res = expander_.word(pat_word);
+        auto pat_res = expander_.word(pat_word, expand::ExpansionContext::Pattern);
         const std::string pat = pat_res.fields.empty() ? "" : pat_res.fields.front().value;
         if (expand::pattern_match(pat, target, true)) {
           matched = true;
