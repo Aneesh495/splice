@@ -947,9 +947,13 @@ int Runtime::execute_for(const syntax::CommandPtr& command) {
   }
 
   std::vector<std::string> words;
-  for (const auto& w : command->for_cmd->words) {
-    auto res = expander_.word(w);
-    for (const auto& f : res.fields) words.push_back(f.value);
+  if (command->for_cmd->iterate_positional) {
+    words = state_.positional;
+  } else {
+    for (const auto& w : command->for_cmd->words) {
+      auto res = expander_.word(w);
+      for (const auto& f : res.fields) words.push_back(f.value);
+    }
   }
 
   for (const auto& item : words) {

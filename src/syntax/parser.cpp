@@ -329,8 +329,11 @@ CommandPtr Parser::parse_for() {
         }
       }
       if (current().is(TokenKind::Semicolon) || current().is(TokenKind::Newline)) ++index_;
-    } else if (current().is(TokenKind::Semicolon)) {
-      ++index_;
+    } else {
+      command->for_cmd->iterate_positional = true;
+      if (current().is(TokenKind::Semicolon)) {
+        ++index_;
+      }
     }
   }
   skip_newlines();
