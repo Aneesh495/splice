@@ -111,6 +111,38 @@ bool Lexer::scan_balanced(std::size_t open_start, std::size_t content_start,
   return false;
 }
 
+bool Lexer::scan_backtick(Word& word, source::Diagnostics& diagnostics) {
+  const std::size_t start = offset_;
+  std::size_t cursor = start + 1;
+  std::string content;
+  while (cursor < input_.size()) {
+    const char value = input_[cursor];
+    if (value == '\\' && cursor + 1 < input_.size()) {
+      const char next = input_[cursor + 1];
+      if (next == '$' || next == '`' || next == '\\') {
+        content.push_back(next);
+        cursor += 2;
+        continue;
+      }
+      if (next == '\n') {
+        cursor += 2;
+        continue;
+      }
+    }
+    if (value == '`') {
+      word.parts.push_back(WordPart{WordPartKind::CommandSubstitution,
+                                    source::Span{start, cursor + 1}, std::move(content)});
+      offset_ = cursor + 1;
+      return true;
+    }
+    content.push_back(value);
+    ++cursor;
+  }
+  error(diagnostics, source::Span{start, input_.size()},
+        "unterminated command substitution", "close the substitution with a backquote");
+  return false;
+}
+
 bool Lexer::scan_command_substitution(Word& word, source::Diagnostics& diagnostics) {
   const std::size_t start = offset_;
   offset_ += 2;
@@ -323,6 +355,14 @@ bool Lexer::scan_word(LexResult& result) {
                                     source::Span{quote_start, offset_ + 1},
                                     input_.substr(content_start, offset_ - content_start)});
       ++offset_;
+      continue;
+    }
+    if (value == '`') {
+      flush_literal();
+      if (!scan_backtick(word, result.diagnostics)) {
+        result.incomplete = true;
+        return false;
+      }
       continue;
     }
     if (value == '$') {
