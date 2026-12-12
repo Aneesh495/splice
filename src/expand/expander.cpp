@@ -1163,6 +1163,11 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
     value = state_.value("HOME") + value.substr(1);
     split_mask = std::string(value.size(), '0');
   }
+  if (context == ExpansionContext::Pattern) {
+    // Case patterns are expanded but never field-split or pathname-expanded.
+    result.fields.push_back(Field{std::move(value), had_quoted});
+    return result;
+  }
   if (context == ExpansionContext::Assignment) {
     // Assignment values are neither field-split nor pathname-expanded.
     result.fields = {Field{std::move(value), had_quoted}};
