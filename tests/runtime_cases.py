@@ -188,10 +188,20 @@ def main() -> int:
             quoted_paren.stdout == 'a)b\na)b\na)b\na)b\nprefix)suffix\n)\n',
             "a quoted or escaped ) inside a command substitution ended the substitution")
 
+    with tempfile.TemporaryDirectory() as glob_dir:
+        pathlib.Path(glob_dir, "aa.txt").touch()
+        pathlib.Path(glob_dir, "ab.txt").touch()
+        noglob = run('echo a*.txt; set -f; echo a*.txt; set +f; echo a*.txt; '
+                    'set -o noglob; echo a*.txt; set +o noglob; echo a*.txt; '
+                    'set -f; echo *; set -f; echo done', cwd=pathlib.Path(glob_dir))
+    require(noglob.returncode == 0 and noglob.stderr == "" and
+            noglob.stdout == "aa.txt ab.txt\na*.txt\naa.txt ab.txt\na*.txt\naa.txt ab.txt\n*\ndone\n",
+            "set -f and set -o noglob did not disable pathname expansion")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 37 passed")
+    print("runtime cases: 38 passed")
     return 0
 
 
