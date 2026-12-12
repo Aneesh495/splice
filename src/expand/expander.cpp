@@ -1154,7 +1154,12 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
         return {};
       }
       long long value_number = 0;
-      if (!evaluate_arithmetic(fragment.substr(index + 3, end - index - 3), value_number, &state_)) {
+      // Arithmetic expansion performs parameter expansion, command substitution,
+      // and quote removal before the expression is evaluated.
+      const std::string arithmetic_text = expand_fragment(
+          fragment.substr(index + 3, end - index - 3), quoted, had_unquoted, had_quoted, error, nullptr);
+      if (!error.empty()) return {};
+      if (!evaluate_arithmetic(arithmetic_text, value_number, &state_)) {
         error = "invalid arithmetic expression";
         return {};
       }
