@@ -115,10 +115,15 @@ def main() -> int:
     require(backtick.returncode == 0 and backtick.stdout == "hi\n[abc]\n[quoted]\nnested\n`literal`\n",
             "backquoted command substitution was not executed")
 
+    command_v = run('command -v printf; command -v no_such_splice_cmd; echo "rc=$?"; command -V printf; '
+                    'f() { :; }; command -v f')
+    require(command_v.stdout == "printf\nrc=1\nprintf is a shell builtin\nf\n" and command_v.stderr == "",
+            "command -v/-V did not look up builtins and functions")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 24 passed")
+    print("runtime cases: 25 passed")
     return 0
 
 
