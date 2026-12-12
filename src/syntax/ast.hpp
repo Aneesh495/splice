@@ -74,6 +74,9 @@ struct IfCommand {
 struct ForCommand {
   std::string name;
   std::vector<Word> words;
+  // A for loop with no in clause iterates the positional parameters.
+  // `for name in; do` has an explicit empty list and iterates nothing.
+  bool iterate_positional{false};
   bool is_arithmetic{false};
   std::string arith_init;
   std::string arith_cond;
