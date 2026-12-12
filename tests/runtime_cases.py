@@ -119,6 +119,11 @@ def main() -> int:
     require(readonly_assign.stdout == "x=1\n3 4\n" and "readonly variable" in readonly_assign.stderr,
             "readonly NAME=VALUE did not assign and protect the variable")
 
+    nested_quotes = run('printf "[%s]" "$(echo "a b")"; echo; echo "$(echo "$(echo deep)")"; '
+                        'echo "`echo "bq"`"')
+    require(nested_quotes.returncode == 0 and nested_quotes.stdout == "[a b]\ndeep\nbq\n",
+            "double quotes inside a substitution inside double quotes ended the outer quote")
+
     quoted_at = run('set -- "a b" "" c; printf "<%s>" "$@"; echo; set --; set -- "$@"; echo "$#"; '
                     'set -- x y; printf "<%s>" p"$@"q; echo')
     require(quoted_at.stdout == "<a b><><c>\n0\n<px><yq>\n",
@@ -132,7 +137,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 27 passed")
+    print("runtime cases: 28 passed")
     return 0
 
 
