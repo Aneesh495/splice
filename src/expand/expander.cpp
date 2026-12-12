@@ -1183,9 +1183,27 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
     if (fragment[index + 1] == '(') {
       std::size_t cursor = index + 2;
       std::size_t depth = 1;
+      // The substitution is a command of its own, so parentheses inside its
+      // quotes, and parentheses escaped with a backslash, do not end it.
+      bool in_single = false;
+      bool in_double = false;
       while (cursor < fragment.size() && depth != 0) {
-        if (fragment[cursor] == '(') ++depth;
-        else if (fragment[cursor] == ')') --depth;
+        const char inner = fragment[cursor];
+        if (in_single) {
+          if (inner == '\'') in_single = false;
+        } else if (inner == '\\' && cursor + 1 < fragment.size()) {
+          ++cursor;
+        } else if (in_double) {
+          if (inner == '"') in_double = false;
+        } else if (inner == '\'') {
+          in_single = true;
+        } else if (inner == '"') {
+          in_double = true;
+        } else if (inner == '(') {
+          ++depth;
+        } else if (inner == ')') {
+          --depth;
+        }
         ++cursor;
       }
       if (depth != 0) {
@@ -1310,7 +1328,8 @@ std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
 }
 
 std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had_unquoted) const {
-  if (!had_unquoted) return fields;
+  // set -f (noglob) disables pathname expansion.
+  if (!had_unquoted || state_.option(ShellOption::Noglob)) return fields;
   std::vector<Field> result;
   for (const auto& field : fields) {
     if (!has_pattern(field.value)) {
