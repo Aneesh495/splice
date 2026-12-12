@@ -1200,6 +1200,30 @@ std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had
   return result;
 }
 
+namespace {
+// Finds the next unescaped "$@" or "${@}" in double-quoted text.
+bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin, std::size_t& end) {
+  for (std::size_t i = from; i < text.size(); ++i) {
+    if (text[i] == '\\') {
+      ++i;
+      continue;
+    }
+    if (text[i] != '$' || i + 1 >= text.size()) continue;
+    if (text[i + 1] == '@') {
+      begin = i;
+      end = i + 2;
+      return true;
+    }
+    if (text[i + 1] == '{' && i + 3 < text.size() && text[i + 2] == '@' && text[i + 3] == '}') {
+      begin = i;
+      end = i + 4;
+      return true;
+    }
+  }
+  return false;
+}
+}  // namespace
+
 ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext context) const {
   ExpansionResult result;
   std::string value;
@@ -1212,6 +1236,73 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
     value += text;
     split_mask.append(text.size(), '0');
   };
+  bool quoted_at = false;
+  for (const auto& part : word.parts) {
+    std::size_t begin = 0;
+    std::size_t end = 0;
+    if (part.kind == syntax::WordPartKind::DoubleQuoted &&
+        find_quoted_at(part.text, 0, begin, end)) {
+      quoted_at = true;
+    }
+  }
+  if (quoted_at && context != ExpansionContext::Assignment && context != ExpansionContext::Pattern) {
+    // "$@" expands to one field per positional parameter, even inside double
+    // quotes. Text before the first parameter joins the first field, and text
+    // after the last joins the last field. With no positional parameters, "$@"
+    // contributes nothing, and contributes no field at all when nothing else
+    // in the word is quoted.
+    std::vector<std::string> fields{std::string{}};
+    bool other_quoted = false;
+    auto append_text = [&](const std::string& text) { fields.back() += text; };
+    for (const auto& part : word.parts) {
+      if (part.kind == syntax::WordPartKind::DoubleQuoted) {
+        std::size_t cursor = 0;
+        std::size_t begin = 0;
+        std::size_t end = 0;
+        bool saw_at = false;
+        while (find_quoted_at(part.text, cursor, begin, end)) {
+          saw_at = true;
+          if (begin > cursor) {
+            other_quoted = true;
+            append_text(expand_fragment(std::string_view(part.text).substr(cursor, begin - cursor), true,
+                                       had_unquoted, had_quoted, result.error, nullptr));
+          }
+          const auto& positional = state_.positional;
+          if (!positional.empty()) {
+            fields.back() += positional.front();
+            for (std::size_t i = 1; i < positional.size(); ++i) fields.push_back(positional[i]);
+          }
+          cursor = end;
+          if (!result.error.empty()) return result;
+        }
+        if (!saw_at || cursor < part.text.size()) other_quoted = true;
+        if (cursor < part.text.size()) {
+          append_text(expand_fragment(std::string_view(part.text).substr(cursor), true,
+                                     had_unquoted, had_quoted, result.error, nullptr));
+        }
+        had_quoted = true;
+      } else if (part.kind == syntax::WordPartKind::SingleQuoted || part.kind == syntax::WordPartKind::Escaped) {
+        other_quoted = true;
+        append_text(part.text);
+        had_quoted = true;
+      } else if (part.kind == syntax::WordPartKind::Literal) {
+        append_text(expand_fragment(part.text, false, had_unquoted, had_quoted, result.error, nullptr));
+      } else if (part.kind == syntax::WordPartKind::Parameter) {
+        bool defined = false;
+        append_text(parameter(part.text, defined, result.error));
+        had_unquoted = true;
+      } else {
+        const std::string wrapper = part.kind == syntax::WordPartKind::Arithmetic ? "$((" + part.text + "))" : "$(" + part.text + ")";
+        append_text(expand_fragment(wrapper, false, had_unquoted, had_quoted, result.error, nullptr));
+      }
+      if (!result.error.empty()) return result;
+    }
+    if (state_.positional.empty() && !other_quoted && fields.size() == 1 && fields.front().empty()) {
+      return result;
+    }
+    for (auto& field : fields) result.fields.push_back(Field{std::move(field), true});
+    return result;
+  }
   for (const auto& part : word.parts) {
     if (part.kind == syntax::WordPartKind::SingleQuoted) {
       append_literal(part.text);
