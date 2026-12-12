@@ -44,9 +44,10 @@ class Expander {
  private:
   [[nodiscard]] std::string expand_fragment(std::string_view fragment, bool quoted,
                                             bool& had_unquoted, bool& had_quoted,
-                                            std::string& error) const;
+                                            std::string& error, std::string* split_mask = nullptr) const;
   [[nodiscard]] std::vector<Field> split_fields(std::string value, bool had_unquoted,
-                                                bool had_quoted) const;
+                                                bool had_quoted,
+                                                const std::string* split_mask = nullptr) const;
   [[nodiscard]] std::vector<Field> pathname_expand(std::vector<Field> fields,
                                                     bool had_unquoted) const;
   [[nodiscard]] std::string trim_pattern(std::string value, std::string_view pattern,
