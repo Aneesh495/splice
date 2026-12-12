@@ -1197,6 +1197,7 @@ Result run(const std::vector<std::string>& argv, Context& context) {
   } else if (name == "command" && argv.size() > 1 && (argv[1] == "-v" || argv[1] == "-V")) {
     const bool verbose = argv[1] == "-V";
     result.status = 0;
+    bool found_any = false;
     for (std::size_t index = 2; index < argv.size(); ++index) {
       const std::string& target = argv[index];
       const auto alias_it = context.state.aliases.find(target);
@@ -1232,6 +1233,7 @@ Result run(const std::vector<std::string>& argv, Context& context) {
         result.status = 1;
         continue;
       }
+      found_any = true;
       if (!verbose) {
         write_all(context.output_fd, found + "\n");
       } else if (kind == "alias") {
@@ -1244,6 +1246,8 @@ Result run(const std::vector<std::string>& argv, Context& context) {
         write_all(context.output_fd, target + " is " + found + "\n");
       }
     }
+    // With several operands the status reports whether any of them was found.
+    if (found_any) result.status = 0;
   } else if (name == "command" && argv.size() > 1 && context.nested) {
     std::vector<std::string> nested(argv.begin() + 1, argv.end());
     result.status = context.nested(nested);
