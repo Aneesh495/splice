@@ -928,7 +928,10 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
 
     const bool colon = operation_view.front() == ':';
     const char action = operation_view[colon ? 1 : 0];
-    const std::string operand(operation_view.substr(colon ? 2 : 1));
+    // ## and %% are two-character operators; the pattern starts after both.
+    const bool doubled = !colon && operation_view.size() > 1 &&
+                         (operation_view.starts_with("##") || operation_view.starts_with("%%"));
+    const std::string operand(operation_view.substr((colon ? 2 : 1) + (doubled ? 1 : 0)));
     const bool use_operand = !defined || (colon && current.empty());
     switch (action) {
       case '-': return use_operand ? operand : current;
