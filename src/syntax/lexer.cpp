@@ -200,7 +200,13 @@ bool Lexer::scan_parameter(Word& word, source::Diagnostics& diagnostics) {
   if (peek(1) == '(') return scan_command_substitution(word, diagnostics);
   if (peek(1) == '{') {
     std::size_t cursor = offset_ + 2;
-    while (cursor < input_.size() && input_[cursor] != '}') ++cursor;
+    int depth = 1;
+    while (cursor < input_.size() && depth > 0) {
+      if (input_[cursor] == '{') ++depth;
+      else if (input_[cursor] == '}') --depth;
+      if (depth == 0) break;
+      ++cursor;
+    }
     if (cursor == input_.size()) {
       error(diagnostics, source::Span{start, input_.size()},
             "unterminated parameter expansion", "close the expansion with `}`");

@@ -54,6 +54,8 @@ class Expander {
                                                 bool quoted_empty_at_end = false) const;
   [[nodiscard]] std::vector<Field> pathname_expand(std::vector<Field> fields,
                                                     bool had_unquoted) const;
+  [[nodiscard]] std::string expand_operand(std::string_view operand,
+                                            std::string& error) const;
   [[nodiscard]] std::string trim_pattern(std::string value, std::string_view pattern,
                                          bool longest, bool prefix) const;
 
