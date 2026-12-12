@@ -146,6 +146,13 @@ def main() -> int:
     require(ifs_split.stdout == "[a][b]\n[a][][b]\n[a][][b]\n[c][]\n",
             "IFS field splitting produced empty or extra fields")
 
+    for_positional = run('set -- "a b" c; for i; do printf "[%s]\\n" "$i"; done; '
+                         'set -- a b; for i; do printf "%s\\n" "$i"; done; '
+                         'set -- a b; for i in; do echo no; done; echo end; '
+                         'f() { for i; do printf "f%s\\n" "$i"; done; }; f p q')
+    require(for_positional.stdout == "[a b]\n[c]\na\nb\nend\nfp\nfq\n",
+            "for loop without an in clause did not iterate the positional parameters")
+
     positional_ops = run('set --; printf "[%s][%s][%s][%s]\\n" "${1-none}" "${1:-none}" "${1+set}" "${2-none}"; '
                          'set -- "" x; printf "[%s][%s][%s][%s]\\n" "${1-d}" "${1:-d}" "${1+yes}" "${1:+yes}"; '
                          'set -- abc; printf "[%s][%s][%s]\\n" "${1#a}" "${1%c}" "${1:+alt}"; '
@@ -156,7 +163,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 31 passed")
+    print("runtime cases: 32 passed")
     return 0
 
 
