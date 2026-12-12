@@ -210,10 +210,19 @@ bool Lexer::scan_parameter(Word& word, source::Diagnostics& diagnostics) {
   if (std::isalpha(static_cast<unsigned char>(peek(1))) || peek(1) == '_' ||
       std::isdigit(static_cast<unsigned char>(peek(1))) ||
       std::string_view("?$#!@*-_").find(peek(1)) != std::string_view::npos) {
-    const std::size_t end = offset_ + 2;
+    // POSIX: $name takes the longest name of letters, digits, and underscores.
+    // A digit or a special parameter such as $?, $$, or $@ is a single character.
+    std::size_t end = offset_ + 2;
+    const char first = peek(1);
+    if (std::isalpha(static_cast<unsigned char>(first)) || first == '_') {
+      while (end < input_.size() &&
+             (std::isalnum(static_cast<unsigned char>(input_[end])) || input_[end] == '_')) {
+        ++end;
+      }
+    }
     word.parts.push_back(WordPart{WordPartKind::Parameter,
                                   source::Span{start, end},
-                                  input_.substr(offset_ + 1, 1)});
+                                  input_.substr(offset_ + 1, end - offset_ - 1)});
     offset_ = end;
     return true;
   }
