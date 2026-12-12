@@ -91,6 +91,12 @@ def main() -> int:
     require(unquoted_names.stdout == "[hello][]\n[a0][j]\n",
             "unquoted $name did not take the whole variable name")
 
+    quoted_space = run('x="a b"; printf "[%s]" "$x"; y=\'c d\'; printf "[%s]" "$y"; '
+                       'printf "[%s]" a" "b; v="e f"; w=$v; printf "[%s]" "$w"; '
+                       'export z="g h"; printf "[%s]\n" "$z"; IFS=,; echo a,b; printf "[%s]" $w')
+    require(quoted_space.returncode == 0 and quoted_space.stdout == "[a b][c d][a b][e f][g h]\na,b\n[e f]",
+            "quoted or escaped whitespace was split, or an assignment value was split")
+
     removal = run('x=abcabc; printf "[%s][%s][%s][%s]\n" "${x##a}" "${x%%c}" "${x#a}" "${x%c}"; '
                   'p=/usr/local/bin; printf "[%s]\n" "${p##*/}"')
     require(removal.stdout == "[bcabc][abcab][bcabc][abcab]\n[bin]\n",
@@ -99,7 +105,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 21 passed")
+    print("runtime cases: 22 passed")
     return 0
 
 
