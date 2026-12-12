@@ -151,6 +151,11 @@ def main() -> int:
     require(arithmetic_dollar.returncode == 0 and arithmetic_dollar.stdout == "5\n2\n1\n5\n7\n",
             "dollar expansions inside arithmetic expansion were not evaluated")
 
+    pattern_question = run('x=abcdef; echo "${x#?bc}" "${x%de?}" "${x#a?}" "${x%?}" '
+                           '"${x##?}" "${x%%?}" "${x#???}"; echo ${x#?}')
+    require(pattern_question.stdout == "def abc cdef abcde bcdef abcde def\nbcdef\n",
+            "question mark inside a removal pattern was treated as an operator")
+
     assignment_status = run('x=$(exit 3); echo $?; false; x=$(exit 4); echo $?; '
                             'x=$(exit 3) y=$(exit 5); echo $?; x=$(exit 6) > /dev/null; echo $?; '
                             'x=`exit 7`; echo $?; export y=$(exit 3); echo $?; x=1; echo $?')
@@ -174,7 +179,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 34 passed")
+    print("runtime cases: 35 passed")
     return 0
 
 
