@@ -151,6 +151,12 @@ def main() -> int:
     require(pattern_question.stdout == "def abc cdef abcde bcdef abcde def\nbcdef\n",
             "question mark inside a removal pattern was treated as an operator")
 
+    assignment_status = run('x=$(exit 3); echo $?; false; x=$(exit 4); echo $?; '
+                            'x=$(exit 3) y=$(exit 5); echo $?; x=$(exit 6) > /dev/null; echo $?; '
+                            'x=`exit 7`; echo $?; export y=$(exit 3); echo $?; x=1; echo $?')
+    require(assignment_status.stdout == "3\n4\n5\n6\n7\n0\n0\n",
+            "assignment-only command did not report its command substitution status")
+
     for_positional = run('set -- "a b" c; for i; do printf "[%s]\\n" "$i"; done; '
                          'set -- a b; for i; do printf "%s\\n" "$i"; done; '
                          'set -- a b; for i in; do echo no; done; echo end; '
@@ -168,7 +174,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 33 passed")
+    print("runtime cases: 34 passed")
     return 0
 
 
