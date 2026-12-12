@@ -86,10 +86,18 @@ def main() -> int:
     read_case = run('read value; printf "[%s]\\n" "$value"', input_data="line\n")
     require(read_case.returncode == 0 and read_case.stdout == "[line]\n", "read builtin failed")
 
+    with tempfile.TemporaryDirectory() as case_dir:
+        (pathlib.Path(case_dir) / "notes.txt").write_text("")
+        case_glob = run('case abc in *) echo star;; esac; case notes.txt in *.txt) echo txt;; esac; '
+                        'p="n*"; case notes.txt in $p) echo var;; *) echo none;; esac',
+                        cwd=pathlib.Path(case_dir))
+    require(case_glob.stdout == "star\ntxt\nvar\n",
+            "case patterns were pathname-expanded against the working directory")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 19 passed")
+    print("runtime cases: 20 passed")
     return 0
 
 
