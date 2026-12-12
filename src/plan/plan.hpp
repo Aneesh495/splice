@@ -26,6 +26,8 @@ struct PlannedCommand {
   std::vector<std::string> argv;
   std::vector<std::string> environment;
   std::vector<std::pair<std::string, std::string>> assignments;
+  bool saw_command_substitution{false};
+  int command_substitution_status{0};
   std::vector<DescriptorAction> descriptors;
   bool merge_stderr{false};
   bool parent_builtin_eligible{false};
