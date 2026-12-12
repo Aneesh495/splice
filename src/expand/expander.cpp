@@ -1133,6 +1133,8 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
       }
       int status = 0;
       result += substitution_(body, status);
+      substitution_seen_ = true;
+      substitution_status_ = status;
       index = cursor + 1;
       had_quoted = true;
       continue;
@@ -1189,6 +1191,8 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
         return {};
       }
       const std::string substituted = substitution_(body, status);
+      substitution_seen_ = true;
+      substitution_status_ = status;
       result += substituted;
       if (split_mask) split_mask->append(substituted.size(), quoted ? '0' : '1');
       index = cursor;
@@ -1346,6 +1350,8 @@ bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin,
 
 ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext context) const {
   ExpansionResult result;
+  substitution_seen_ = false;
+  substitution_status_ = 0;
   std::string value;
   // split_mask marks, for each character of value, whether it came from an
   // unquoted expansion and may therefore act as an IFS delimiter.
@@ -1393,7 +1399,11 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
             for (std::size_t i = 1; i < positional.size(); ++i) fields.push_back(positional[i]);
           }
           cursor = end;
-          if (!result.error.empty()) return result;
+          if (!result.error.empty()) {
+            result.saw_command_substitution = substitution_seen_;
+            result.command_substitution_status = substitution_status_;
+            return result;
+          }
         }
         if (!saw_at || cursor < part.text.size()) other_quoted = true;
         if (cursor < part.text.size()) {
@@ -1415,12 +1425,20 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
         const std::string wrapper = part.kind == syntax::WordPartKind::Arithmetic ? "$((" + part.text + "))" : "$(" + part.text + ")";
         append_text(expand_fragment(wrapper, false, had_unquoted, had_quoted, result.error, nullptr));
       }
-      if (!result.error.empty()) return result;
+      if (!result.error.empty()) {
+        result.saw_command_substitution = substitution_seen_;
+        result.command_substitution_status = substitution_status_;
+        return result;
+      }
     }
     if (state_.positional.empty() && !other_quoted && fields.size() == 1 && fields.front().empty()) {
+      result.saw_command_substitution = substitution_seen_;
+      result.command_substitution_status = substitution_status_;
       return result;
     }
     for (auto& field : fields) result.fields.push_back(Field{std::move(field), true});
+    result.saw_command_substitution = substitution_seen_;
+    result.command_substitution_status = substitution_status_;
     return result;
   }
   for (const auto& part : word.parts) {
@@ -1447,7 +1465,11 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
       value += expand_fragment(wrapper, false, had_unquoted, had_quoted, result.error, &fragment_mask);
       split_mask += fragment_mask;
     }
-    if (!result.error.empty()) return result;
+    if (!result.error.empty()) {
+      result.saw_command_substitution = substitution_seen_;
+      result.command_substitution_status = substitution_status_;
+      return result;
+    }
   }
   if (context != ExpansionContext::Prompt && !had_quoted && (value == "~" || value.starts_with("~/"))) {
     value = state_.value("HOME") + value.substr(1);
@@ -1456,11 +1478,15 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
   if (context == ExpansionContext::Pattern) {
     // Case patterns are expanded but never field-split or pathname-expanded.
     result.fields.push_back(Field{std::move(value), had_quoted});
+    result.saw_command_substitution = substitution_seen_;
+    result.command_substitution_status = substitution_status_;
     return result;
   }
   if (context == ExpansionContext::Assignment) {
     // Assignment values are neither field-split nor pathname-expanded.
     result.fields = {Field{std::move(value), had_quoted}};
+    result.saw_command_substitution = substitution_seen_;
+    result.command_substitution_status = substitution_status_;
     return result;
   }
   bool quoted_empty_at_end = false;
@@ -1474,6 +1500,8 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
     result.ambiguous = true;
     result.error = "redirection expands to more than one field";
   }
+  result.saw_command_substitution = substitution_seen_;
+  result.command_substitution_status = substitution_status_;
   return result;
 }
 

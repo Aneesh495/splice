@@ -369,6 +369,10 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
   const auto result = builtins::run(command.argv, context);
   restore_parent_descriptors(saved);
   if (result.request_exit) exit_requested_ = true;
+  // An assignment-only command reports the status of its last command substitution.
+  if (command.argv.empty() && !command.assignments.empty() && command.saw_command_substitution) {
+    return command.command_substitution_status;
+  }
   return result.status;
 }
 
