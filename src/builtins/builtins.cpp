@@ -21,6 +21,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string_view>
 
@@ -354,10 +355,27 @@ int run_set(const std::vector<std::string>& argv, Context& context) {
       context.state.positional.assign(argv.begin() + static_cast<std::ptrdiff_t>(index), argv.end());
       break;
     }
-    if (option == "-e" || option == "+e") context.state.set_option(expand::ShellOption::Errexit, enable);
-    else if (option == "-u" || option == "+u") context.state.set_option(expand::ShellOption::Nounset, enable);
-    else if (option == "-C" || option == "+C") context.state.set_option(expand::ShellOption::Noclobber, enable);
-    else if (option == "-f" || option == "+f") context.state.set_option(expand::ShellOption::Noglob, enable);
+    const auto short_option = [](char letter) -> std::optional<expand::ShellOption> {
+      switch (letter) {
+        case 'e': return expand::ShellOption::Errexit;
+        case 'u': return expand::ShellOption::Nounset;
+        case 'C': return expand::ShellOption::Noclobber;
+        case 'f': return expand::ShellOption::Noglob;
+        default: return std::nullopt;
+      }
+    };
+    // Short options can be clustered, as in "set -eu" or "set +ef".
+    std::vector<expand::ShellOption> clustered;
+    if (option != "-o" && option != "+o") {
+      for (const char letter : option.substr(1)) {
+        const auto mapped = short_option(letter);
+        if (!mapped) { clustered.clear(); break; }
+        clustered.push_back(*mapped);
+      }
+    }
+    if (!clustered.empty()) {
+      for (const auto value : clustered) context.state.set_option(value, enable);
+    }
     else if (option == "-o" || option == "+o") {
       if (index + 1 >= argv.size()) return 2;
       const std::string_view name(argv[++index]);
