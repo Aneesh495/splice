@@ -1177,6 +1177,56 @@ Result run(const std::vector<std::string>& argv, Context& context) {
     int levels = 1;
     if (argv.size() > 1) number(argv[1], levels);
     context.state.continue_levels = levels > 0 ? levels : 1;
+  } else if (name == "command" && argv.size() > 1 && (argv[1] == "-v" || argv[1] == "-V")) {
+    const bool verbose = argv[1] == "-V";
+    result.status = 0;
+    for (std::size_t index = 2; index < argv.size(); ++index) {
+      const std::string& target = argv[index];
+      const auto alias_it = context.state.aliases.find(target);
+      std::string found;
+      std::string kind;
+      if (alias_it != context.state.aliases.end()) {
+        kind = "alias";
+        found = "alias " + target + "='" + alias_it->second + "'";
+      } else if (is_builtin(target)) {
+        kind = "builtin";
+        found = target;
+      } else if (context.state.functions.find(target) != context.state.functions.end()) {
+        kind = "function";
+        found = target;
+      } else if (target.find('/') != std::string::npos) {
+        if (access(target.c_str(), X_OK) == 0) found = target;
+      } else {
+        const std::string path = context.state.value("PATH");
+        std::size_t start = 0;
+        while (start <= path.size()) {
+          const std::size_t separator = path.find(':', start);
+          const std::string entry = path.substr(start, separator == std::string::npos ? std::string::npos : separator - start);
+          const std::string candidate = (entry.empty() ? "." : entry) + "/" + target;
+          if (access(candidate.c_str(), X_OK) == 0) {
+            found = candidate;
+            break;
+          }
+          if (separator == std::string::npos) break;
+          start = separator + 1;
+        }
+      }
+      if (found.empty()) {
+        result.status = 1;
+        continue;
+      }
+      if (!verbose) {
+        write_all(context.output_fd, found + "\n");
+      } else if (kind == "alias") {
+        write_all(context.output_fd, target + " is an alias for " + alias_it->second + "\n");
+      } else if (kind == "builtin") {
+        write_all(context.output_fd, target + " is a shell builtin\n");
+      } else if (kind == "function") {
+        write_all(context.output_fd, target + " is a function\n");
+      } else {
+        write_all(context.output_fd, target + " is " + found + "\n");
+      }
+    }
   } else if (name == "command" && argv.size() > 1 && context.nested) {
     std::vector<std::string> nested(argv.begin() + 1, argv.end());
     result.status = context.nested(nested);
