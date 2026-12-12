@@ -235,10 +235,21 @@ def main() -> int:
             noglob.stdout == "aa.txt ab.txt\na*.txt\naa.txt ab.txt\na*.txt\naa.txt ab.txt\n*\ndone\n",
             "set -f and set -o noglob did not disable pathname expansion")
 
+    clustered = run('set -eu; echo "$-"; set +eu; echo "[$-]"; set -efC; echo "$-"')
+    clustered_flags = clustered.stdout.splitlines()
+    clustered_bad = run('set -ez; echo after')
+    require(clustered.returncode == 0 and len(clustered_flags) == 3 and set(clustered_flags[0]) == {"e", "u"} and
+            clustered_flags[1] == "[]" and set(clustered_flags[2]) == {"e", "f", "C"} and
+            clustered_bad.stdout == "after\n" and "unsupported option" in clustered_bad.stderr,
+            "clustered set options such as set -eu were not applied")
+    clustered_exit = run('set -eu; false; echo after')
+    require(clustered_exit.stdout == "" and clustered_exit.returncode != 0,
+            "set -eu did not enable errexit")
+
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 49 passed")
+    print("runtime cases: 50 passed")
     return 0
 
 
