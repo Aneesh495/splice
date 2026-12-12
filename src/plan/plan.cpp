@@ -1,4 +1,5 @@
 #include "plan/plan.hpp"
+#include <string_view>
 
 #include <fcntl.h>
 #include <sstream>
@@ -128,14 +129,27 @@ bool PlanBuilder::build_redirection(const syntax::Redirection& redirection,
   return true;
 }
 
+namespace {
+// A word is an assignment candidate when it starts with an unquoted NAME=.
+bool assignment_candidate(const syntax::Word& word) {
+  if (word.parts.empty() || word.parts.front().kind != syntax::WordPartKind::Literal) return false;
+  const std::string& text = word.parts.front().text;
+  const std::size_t separator = text.find('=');
+  if (separator == std::string::npos || separator == 0) return false;
+  return expand::valid_name(std::string_view(text).substr(0, separator));
+}
+}  // namespace
+
 bool PlanBuilder::build_simple(const syntax::SimpleCommand& command, PlannedCommand& plan) {
   plan.span = command.span;
   bool prefix = true;
   for (const auto& word : command.words) {
-    auto expanded = expander_.word(word, expand::ExpansionContext::CommandWord);
+    const bool assignment_word = prefix && assignment_candidate(word);
+    auto expanded = expander_.word(word, assignment_word ? expand::ExpansionContext::Assignment
+                                                          : expand::ExpansionContext::CommandWord);
     if (!expanded.ok()) return false;
     if (expanded.fields.empty()) continue;
-    if (prefix && expanded.fields.size() == 1) {
+    if (assignment_word && expanded.fields.size() == 1) {
       std::string name;
       std::string value;
       if (assignment_name(expanded.fields.front().value, name, value)) {
