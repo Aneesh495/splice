@@ -920,23 +920,17 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
   if (!is_subscripted) {
     std::string_view name_view = expression;
     std::string_view operation_view;
-    const std::string_view operators[] = {
-        ":-", "-", ":=", "=", ":?", "?", ":+", "+", "##", "#", "%%", "%",
-        "//", "/", "^^", "^", ",,", ","};
-    for (const auto candidate : operators) {
-      const std::size_t position = expression.find(candidate);
-      if (position != std::string_view::npos) {
-        name_view = expression.substr(0, position);
-        operation_view = expression.substr(position);
-        break;
-      }
+    // The operator begins immediately after the parameter name. Searching the
+    // whole expression would mistake a ?, -, or # inside a pattern for the operator.
+    std::size_t name_length = 0;
+    while (name_length < expression.size() &&
+           (std::isalnum(static_cast<unsigned char>(expression[name_length])) != 0 ||
+            expression[name_length] == '_')) {
+      ++name_length;
     }
-    if (operation_view.empty()) {
-      const std::size_t colon_pos = expression.find(':');
-      if (colon_pos != std::string_view::npos) {
-        name_view = expression.substr(0, colon_pos);
-        operation_view = expression.substr(colon_pos);
-      }
+    if (name_length > 0 && name_length < expression.size()) {
+      name_view = expression.substr(0, name_length);
+      operation_view = expression.substr(name_length);
     }
 
     if (!valid_name(name_view)) {
