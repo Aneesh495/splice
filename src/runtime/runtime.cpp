@@ -930,7 +930,7 @@ int Runtime::execute_if(const syntax::CommandPtr& command) {
   int cond_status = 0;
   for (const auto& clause : command->if_cmd->clauses) {
     cond_status = execute_command(clause.condition);
-    if (exit_requested_) return fatal_readonly_ ? 2 : cond_status;
+    if (exit_requested_) return (fatal_readonly_ || fatal_expansion_) ? 2 : cond_status;
     if (cond_status == 0) {
       status = execute_command(clause.body);
       matched = true;
@@ -940,7 +940,7 @@ int Runtime::execute_if(const syntax::CommandPtr& command) {
   if (!matched && command->if_cmd->else_body) {
     status = execute_command(command->if_cmd->else_body);
   }
-  return exit_requested_ && fatal_readonly_ ? 2 : status;
+  return exit_requested_ && (fatal_readonly_ || fatal_expansion_) ? 2 : status;
 }
 
 int Runtime::execute_for(const syntax::CommandPtr& command) {
@@ -1011,7 +1011,7 @@ int Runtime::execute_while(const syntax::CommandPtr& command) {
   int status = 0;
   while (true) {
     const int cond_status = execute_command(command->while_cmd->condition);
-    if (exit_requested_ && fatal_readonly_) return 2;
+    if (exit_requested_ && (fatal_readonly_ || fatal_expansion_)) return 2;
     if (exit_requested_ || state_.return_requested) break;
     if ((cond_status == 0) == until) break;
     if (command->while_cmd->body) {
@@ -1199,7 +1199,18 @@ int Runtime::execute_command(const syntax::CommandPtr& command) {
     default: {
       const auto plan = planner_.build(command);
       status = execute_plan(plan);
-      if (plan.negated && !fatal_readonly_) status = status == 0 ? 1 : 0;
+      // An expansion error (unset variable under set -u, bad substitution,
+      // division by zero) makes a non-interactive shell exit. Pipelines,
+      // background jobs, subshells, and command substitutions run in their own
+      // process, so only that process ends and the caller carries on.
+      if (!plan.valid() && plan.error == "word or redirection expansion failed" &&
+          !state_.interactive_session && command->kind != syntax::CommandKind::Pipeline &&
+          command->kind != syntax::CommandKind::Background) {
+        exit_requested_ = true;
+        fatal_expansion_ = true;
+        status = 2;
+      }
+      if (plan.negated && !fatal_expansion_ && !fatal_readonly_) status = status == 0 ? 1 : 0;
       break;
     }
   }
