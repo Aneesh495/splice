@@ -122,6 +122,11 @@ def main() -> int:
     require(subshell_trap.stdout == "in\nsub\ninner\ncs\n",
             "EXIT trap did not run when a subshell or command substitution finished")
 
+    quoted_at = run('set -- "a b" "" c; printf "<%s>" "$@"; echo; set --; set -- "$@"; echo "$#"; '
+                    'set -- x y; printf "<%s>" p"$@"q; echo')
+    require(quoted_at.stdout == "<a b><><c>\n0\n<px><yq>\n",
+            "quoted dollar-at did not expand to one field per positional parameter")
+
     ifs_split = run('x=" a  b "; printf "[%s]" $x; echo; IFS=:; y="a::b:"; printf "[%s]" $y; echo; '
                         'IFS=" :"; z="a : : b:"; printf "[%s]" $z; echo; w="c "; printf "[%s]" $w""; echo')
     require(ifs_split.stdout == "[a][b]\n[a][][b]\n[a][][b]\n[c][]\n",
@@ -130,7 +135,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 26 passed")
+    print("runtime cases: 27 passed")
     return 0
 
 
