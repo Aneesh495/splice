@@ -293,7 +293,7 @@ int Runtime::child_setup_and_exec(const plan::PlannedCommand& command,
   if (builtins::is_builtin(command.argv.front())) {
     builtins::Context context{state_, STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO, false, {}, {}, {}};
     const auto result = builtins::run(command.argv, context);
-    _exit(result.status);
+    _exit(state_.special_builtin_fatal ? 2 : result.status);
   }
   const std::string executable = resolve_executable(command.argv.front());
   if (executable.empty()) {
@@ -378,6 +378,12 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
   const auto result = builtins::run(command.argv, context);
   restore_parent_descriptors(saved);
   if (result.request_exit) exit_requested_ = true;
+  if (state_.special_builtin_fatal) {
+    state_.special_builtin_fatal = false;
+    exit_requested_ = true;
+    fatal_readonly_ = true;
+    return 2;
+  }
   // readonly and export are special built-ins: failing to assign a readonly
   // variable makes a non-interactive shell exit.
   if (result.status != 0 && !command.argv.empty() && !state_.interactive_session &&
