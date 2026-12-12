@@ -215,6 +215,7 @@ int run_interactive(const Options& options) {
     return 2;
   }
   runtime::Runtime runtime(state, options.trace_path.empty() ? nullptr : &trace);
+  state.interactive_session = true;
   interactive::LineEditor editor(STDIN_FILENO, STDOUT_FILENO, history_store, &state);
   while (true) {
     std::string line;
