@@ -189,6 +189,11 @@ def main() -> int:
             printf_float.stdout == ("1.500000\n 3.14|\n2 1.000\n1.234568e+04 1.230000E-05 100000 0.5\n"
                                     "+1.500000|-1.500000|3.14    |\n-002.500\n1.5\n2.25\n"),
             "printf floating-point conversions were rejected as unsupported")
+    command_v_status = run('command -v echo nosuch_a; echo rc=$?; command -v nosuch_a echo; echo rc=$?; '
+                           'command -v nosuch_a nosuch_b; echo rc=$?; command -v echo; echo rc=$?; '
+                           'command -V echo nosuch_a > /dev/null; echo rc=$?')
+    require(command_v_status.stdout == "echo\nrc=0\necho\nrc=0\nrc=1\necho\nrc=0\nrc=0\n",
+            "command -v/-V with several operands did not report whether any operand was found")
     quoted_paren = run('echo $(echo "a)b"); echo "$(echo \'a)b\')"; '
                        'echo "$(echo a\\)b)"; x="$(echo "a)b")"; echo "$x"; '
                        'echo "prefix$(echo ")")suffix"; echo "$( (echo ")") )"')
@@ -209,8 +214,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 37 passed")
-    print("runtime cases: 39 passed")
+    print("runtime cases: 44 passed")
     return 0
 
 
