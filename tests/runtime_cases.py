@@ -97,6 +97,11 @@ def main() -> int:
     require(quoted_space.returncode == 0 and quoted_space.stdout == "[a b][c d][a b][e f][g h]\na,b\n[e f]",
             "quoted or escaped whitespace was split, or an assignment value was split")
 
+    removal = run('x=abcabc; printf "[%s][%s][%s][%s]\n" "${x##a}" "${x%%c}" "${x#a}" "${x%c}"; '
+                  'p=/usr/local/bin; printf "[%s]\n" "${p##*/}"')
+    require(removal.stdout == "[bcabc][abcab][bcabc][abcab]\n[bin]\n",
+            "longest prefix or suffix removal did not strip the pattern")
+
     backtick = run('echo `echo hi`; x=`printf abc`; echo "[$x]"; echo "[`echo quoted`]"; '
                    'echo `echo \\`echo nested\\``; echo \\`literal\\`')
     require(backtick.returncode == 0 and backtick.stdout == "hi\n[abc]\n[quoted]\nnested\n`literal`\n",
@@ -105,7 +110,7 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 22 passed")
+    print("runtime cases: 23 passed")
     return 0
 
 
