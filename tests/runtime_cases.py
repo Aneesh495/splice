@@ -238,7 +238,20 @@ def main() -> int:
     missing = run('definitely-not-a-splice-command')
     require(missing.returncode == 127 and "child launch failed" in missing.stderr, "exec failure status failed")
 
-    print("runtime cases: 47 passed")
+    unset_exit = run('set -u; echo before; echo ${undef}; echo after')
+    require(unset_exit.stdout == "before\n" and unset_exit.returncode == 2,
+            "an unset variable under set -u did not stop a non-interactive shell")
+    unset_or = run('set -u; echo ${undef} || echo or; echo after')
+    require(unset_or.stdout == "" and unset_or.returncode == 2,
+            "an expansion error on the left of || did not stop the shell")
+    unset_if = run('set -u; if echo ${undef}; then :; fi; echo after')
+    require(unset_if.stdout == "" and unset_if.returncode == 2,
+            "an expansion error in an if condition did not stop the shell")
+    unset_child = run('set -u; (echo ${undef}); echo after; echo ${undef} | cat; echo done')
+    require(unset_child.stdout == "after\ndone\n" and unset_child.returncode == 0,
+            "an expansion error in a subshell or pipeline stopped the parent shell")
+
+    print("runtime cases: 51 passed")
     return 0
 
 
