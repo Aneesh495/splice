@@ -154,6 +154,10 @@ bool PlanBuilder::build_simple(const syntax::SimpleCommand& command, PlannedComm
       std::string value;
       if (assignment_name(expanded.fields.front().value, name, value)) {
         plan.assignments.emplace_back(name, value);
+        if (expanded.saw_command_substitution) {
+          plan.saw_command_substitution = true;
+          plan.command_substitution_status = expanded.command_substitution_status;
+        }
         continue;
       }
     }
