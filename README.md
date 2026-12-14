@@ -2,6 +2,8 @@
 
 Splice is an inspectable Unix shell, process orchestrator, and high-performance POSIX-compatible runtime implemented in native C++20. Its architectural boundary is deliberately visible: source bytes become quote-preserving tokens, a typed syntax tree, context-aware expansions, an ordered descriptor plan, real Unix process groups, terminal state transitions, and observable execution trace events.
 
+**Engineering essay:** [Where did the second line go?](https://aneeshkrishna.dev/writing/splice/)
+
 The implementation is verified against frozen protocol targets, achieving a 65%+ median dispatch reduction over Bash, sub-5ms loaded p95 execution latency, independent child process reaping optimization, and complete coverage across all 30 foundation language groups (F01 to F30) and 16 language extensions (X01 to X16).
 
 ## Key capabilities
