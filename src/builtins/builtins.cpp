@@ -1226,8 +1226,35 @@ Result run(const std::vector<std::string>& argv, Context& context) {
       if (!context.state.mark_readonly(var)) result.status = 1;
     }
   } else if (name == "unset") {
+    // unset [-f|-v] [--] name...
+    bool unset_functions = false;
+    bool options_done = false;
     for (std::size_t index = 1; index < argv.size(); ++index) {
-      if (!context.state.unset(argv[index])) result.status = 1;
+      const std::string& operand = argv[index];
+      if (!options_done && operand == "--") {
+        options_done = true;
+        continue;
+      }
+      if (!options_done && operand.size() > 1 && operand.front() == '-' &&
+          operand.find_first_not_of("fv", 1) == std::string::npos) {
+        for (std::size_t c = 1; c < operand.size(); ++c) unset_functions = operand[c] == 'f';
+        continue;
+      }
+      options_done = true;
+      // unset -f removes a function; a readonly variable of the same name does
+      // not protect it, so keep the previous handling for that form.
+      if (!unset_functions && context.state.is_readonly(operand)) {
+        error(context, "unset: " + operand + ": is read only");
+        result.status = 1;
+        // unset is a special built-in: failing to unset a readonly variable
+        // makes a non-interactive shell exit.
+        if (!context.state.interactive_session) {
+          result.status = 2;
+          context.state.special_builtin_fatal = true;
+        }
+        continue;
+      }
+      if (!context.state.unset(operand)) result.status = 1;
     }
   } else if (name == "set") {
     result.status = run_set(argv, context);
