@@ -93,6 +93,9 @@ class ShellState {
   // and a non-interactive shell exits on an expansion error
   // or when it assigns to a readonly variable.
   bool interactive_session{false};
+  // Set by a special built-in (unset) when it fails on a readonly variable in a
+  // non-interactive shell, which must then exit with status 2.
+  bool special_builtin_fatal{false};
   bool return_requested{false};
   int return_status{0};
   int break_levels{0};
