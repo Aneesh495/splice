@@ -51,6 +51,8 @@ if(BUILD_TESTING)
   set_tests_properties(splice_version PROPERTIES PASS_REGULAR_EXPRESSION "^${SPLICE_VERSION_PATTERN}[\r\n]+$")
   add_test(NAME splice_help COMMAND splice --help)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME splice_differential_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/differential_cases.py)
   add_test(NAME splice_syntax_cases
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/syntax_cases.py $<TARGET_FILE:splice>)
   add_test(NAME splice_runtime_cases

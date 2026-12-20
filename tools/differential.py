@@ -57,8 +57,7 @@ def programs(count: int, seed: int) -> list[str]:
 
 
 def run(command: list[str], script: str, cwd: pathlib.Path) -> dict:
-    actual = command if command and command[0].endswith("splice") else command + [script]
-    result = subprocess.run(actual, text=True, capture_output=True, cwd=cwd,
+    result = subprocess.run([*command, script], text=True, capture_output=True, cwd=cwd,
                             env={**os.environ, "LC_ALL": "C"}, stdin=subprocess.DEVNULL, check=False)
     return {"stdout": result.stdout, "stderr": result.stderr, "status": result.returncode}
 
@@ -73,6 +72,8 @@ def main() -> int:
     parser.add_argument("--count", type=int, default=100)
     parser.add_argument("--seed", type=int, default=20261002)
     args = parser.parse_args()
+    if args.count < 1:
+        parser.error("--count must be positive")
     executable = str(pathlib.Path(args.executable).resolve())
     references = []
     if shutil.which("dash"):
@@ -83,7 +84,7 @@ def main() -> int:
     with tempfile.TemporaryDirectory(prefix="splice-diff-") as directory:
         cwd = pathlib.Path(directory)
         for index, script in enumerate(programs(args.count, args.seed)):
-            splice = run([executable, "-c", script], script, cwd)
+            splice = run([executable, "-c"], script, cwd)
             refs = {name: run(command, script, cwd) for name, command in references}
             equal = all(splice == reference for reference in refs.values()) if refs else None
             rows.append({"index": index, "script": script, "splice": splice, "references": refs, "equal": equal,
