@@ -994,7 +994,17 @@ int Runtime::execute_for(const syntax::CommandPtr& command) {
   }
 
   for (const auto& item : words) {
-    state_.set(command->for_cmd->name, item);
+    if (!state_.set(command->for_cmd->name, item)) {
+      // A for-loop assigns its variable on every iteration. If that variable
+      // is readonly, the assignment fails the same way a plain assignment does.
+      report_error("assignment failed for readonly variable");
+      if (!state_.interactive_session) {
+        exit_requested_ = true;
+        fatal_readonly_ = true;
+        return 2;
+      }
+      return 1;
+    }
     if (command->for_cmd->body) {
       status = execute_command(command->for_cmd->body);
     }

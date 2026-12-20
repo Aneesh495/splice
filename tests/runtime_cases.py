@@ -273,6 +273,14 @@ def main() -> int:
     require(readonly_unset_child.stdout == "sub=2\npipe=0\nafter\n" and
             readonly_unset_child.returncode == 0,
             "a readonly unset failure inside a subshell or pipeline stopped the parent shell")
+    readonly_for = run('readonly x=1; echo before; for x in 2 3; do echo "loop:$x"; done; echo after:$x')
+    require(readonly_for.stdout == "before\n" and readonly_for.returncode == 2 and
+            "readonly variable" in readonly_for.stderr,
+            "a for loop assigned to a readonly variable and kept running")
+    readonly_for_child = run('readonly x=1; (for x in 2; do echo body; done); echo "sub=$? x=$x"; echo after')
+    require(readonly_for_child.stdout == "sub=2 x=1\nafter\n" and readonly_for_child.returncode == 0,
+            "a readonly for-loop assignment inside a subshell stopped the parent shell")
+
     readonly_unset_fn = run('readonly x=1; unset -f x; echo "fn=$? x=$x"')
     require(readonly_unset_fn.stdout == "fn=1 x=1\n" and readonly_unset_fn.returncode == 0,
             "unset -f on a readonly name changed the shell exit")
