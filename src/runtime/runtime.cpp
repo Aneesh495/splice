@@ -419,7 +419,17 @@ int Runtime::execute_function(const plan::PlannedCommand& command, const syntax:
   }
   state_.push_function_frame(std::move(new_positional));
   for (const auto& [vname, vval] : command.assignments) {
-    state_.set_local(vname, vval);
+    if (!state_.set_local(vname, vval)) {
+      restore_parent_descriptors(saved);
+      report_error("assignment failed for readonly variable");
+      state_.pop_function_frame();
+      if (!state_.interactive_session) {
+        exit_requested_ = true;
+        fatal_readonly_ = true;
+        return 2;
+      }
+      return 1;
+    }
   }
   int status = execute_command(func_body);
   if (state_.return_requested) {

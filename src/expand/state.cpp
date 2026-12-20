@@ -89,6 +89,8 @@ bool ShellState::set_local(std::string name, std::string value) {
   auto it = frame.local_vars.find(name);
   if (it != frame.local_vars.end() && it->second.readonly) return false;
   if (it == frame.local_vars.end()) {
+    // A readonly binding that is already visible cannot be hidden by local.
+    if (is_readonly(name)) return false;
     frame.local_vars.emplace(std::move(name), Variable{std::move(value), false, false});
   } else {
     it->second.value = std::move(value);
@@ -158,6 +160,15 @@ bool ShellState::is_assoc(std::string_view name) const {
 }
 
 bool ShellState::unset(std::string_view name) {
+  for (auto it = function_frames.rbegin(); it != function_frames.rend(); ++it) {
+    const auto local_it = it->local_vars.find(std::string(name));
+    if (local_it != it->local_vars.end()) {
+      // A readonly local stays in place. Leave ordinary local unset behavior
+      // unchanged; only the readonly check needs the visible local binding.
+      if (local_it->second.readonly) return false;
+      break;
+    }
+  }
   const auto iterator = variables_.find(std::string(name));
   if (iterator == variables_.end()) return true;
   if (iterator->second.readonly) return false;
@@ -177,6 +188,13 @@ bool ShellState::mark_exported(std::string_view name, bool exported) {
 }
 
 bool ShellState::mark_readonly(std::string_view name) {
+  for (auto it = function_frames.rbegin(); it != function_frames.rend(); ++it) {
+    auto local_it = it->local_vars.find(std::string(name));
+    if (local_it != it->local_vars.end()) {
+      local_it->second.readonly = true;
+      return true;
+    }
+  }
   auto iterator = variables_.find(std::string(name));
   if (iterator == variables_.end()) {
     variables_.emplace(std::string(name), Variable{"", false, true});
