@@ -273,6 +273,26 @@ def main() -> int:
     require(readonly_unset_child.stdout == "sub=2\npipe=0\nafter\n" and
             readonly_unset_child.returncode == 0,
             "a readonly unset failure inside a subshell or pipeline stopped the parent shell")
+    local_readonly = run('f() { local x=1; readonly x; x=2; echo in:$x; }; f; echo after')
+    require(local_readonly.stdout == "" and local_readonly.returncode == 2 and
+            "readonly variable" in local_readonly.stderr,
+            "assigning to a readonly local did not stop a non-interactive shell")
+    local_readonly_scope = run('x=global; f() { local x=1; readonly x; }; f; echo "outer=$x"; x=2; echo "outer2=$x"')
+    require(local_readonly_scope.stdout == "outer=global\nouter2=2\n" and local_readonly_scope.returncode == 0,
+            "readonly on a local variable made the global variable readonly")
+    local_readonly_reassign = run('f() { local x=1; readonly x; local x=2; echo in:$x; }; f; echo after')
+    require(local_readonly_reassign.stdout == "" and local_readonly_reassign.returncode == 2,
+            "local reassigned a readonly local variable")
+    local_readonly_shadow = run('readonly x=1; f() { local x=2; echo in:$x; }; f; echo out:$x')
+    require(local_readonly_shadow.stdout == "" and local_readonly_shadow.returncode == 2,
+            "local hid a readonly global variable")
+    local_readonly_unset = run('f() { local x=1; readonly x; unset x; echo in; }; f; echo after')
+    require(local_readonly_unset.stdout == "" and local_readonly_unset.returncode == 2,
+            "unsetting a readonly local variable did not stop a non-interactive shell")
+    local_readonly_prefix = run('readonly x=1; f() { echo "in=$x"; }; x=2 f; echo after')
+    require(local_readonly_prefix.stdout == "" and local_readonly_prefix.returncode == 2,
+            "a function prefix assignment replaced a readonly variable")
+
     readonly_unset_fn = run('readonly x=1; unset -f x; echo "fn=$? x=$x"')
     require(readonly_unset_fn.stdout == "fn=1 x=1\n" and readonly_unset_fn.returncode == 0,
             "unset -f on a readonly name changed the shell exit")
