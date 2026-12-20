@@ -1294,7 +1294,14 @@ Result run(const std::vector<std::string>& argv, Context& context) {
       const std::size_t eq = arg.find('=');
       const std::string vname = arg.substr(0, eq);
       const std::string val = eq == std::string::npos ? std::string{} : arg.substr(eq + 1);
-      context.state.set_local(vname, val);
+      if (!context.state.set_local(vname, val)) {
+        error(context, "local: " + vname + ": readonly variable");
+        result.status = 1;
+        if (!context.state.interactive_session) {
+          result.status = 2;
+          context.state.special_builtin_fatal = true;
+        }
+      }
     }
   } else if (name == "return") {
     context.state.return_requested = true;
