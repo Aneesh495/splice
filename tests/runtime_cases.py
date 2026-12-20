@@ -292,6 +292,13 @@ def main() -> int:
     local_readonly_prefix = run('readonly x=1; f() { echo "in=$x"; }; x=2 f; echo after')
     require(local_readonly_prefix.stdout == "" and local_readonly_prefix.returncode == 2,
             "a function prefix assignment replaced a readonly variable")
+    readonly_for = run('readonly x=1; echo before; for x in 2 3; do echo "loop:$x"; done; echo after:$x')
+    require(readonly_for.stdout == "before\n" and readonly_for.returncode == 2 and
+            "readonly variable" in readonly_for.stderr,
+            "a for loop assigned to a readonly variable and kept running")
+    readonly_for_child = run('readonly x=1; (for x in 2; do echo body; done); echo "sub=$? x=$x"; echo after')
+    require(readonly_for_child.stdout == "sub=2 x=1\nafter\n" and readonly_for_child.returncode == 0,
+            "a readonly for-loop assignment inside a subshell stopped the parent shell")
 
     readonly_unset_fn = run('readonly x=1; unset -f x; echo "fn=$? x=$x"')
     require(readonly_unset_fn.stdout == "fn=1 x=1\n" and readonly_unset_fn.returncode == 0,
