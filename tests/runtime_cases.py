@@ -55,6 +55,22 @@ def main() -> int:
     subshell = run('(cd /tmp); pwd')
     require(subshell.returncode == 0 and subshell.stdout.rstrip() == os.getcwd(), "subshell state leaked to parent")
 
+    with tempfile.TemporaryDirectory() as folder:
+        root = pathlib.Path(folder).resolve()
+        (root / "source").mkdir()
+        (root / "destination").mkdir()
+        result = run(
+            'PWD=$(/bin/pwd); pushd ../destination >/dev/null; mv ../source ../moved; '
+            'popd >/dev/null || printf "failed\\n"; mv ../moved ../source; '
+            'popd >/dev/null && printf "%s\\n" "$PWD"',
+            cwd=root / "source",
+        )
+        require(
+            result.returncode == 0
+            and result.stdout.splitlines() == ["failed", str(root / "source")],
+            f"popd must retain an unreachable stack entry for retry: {result}",
+        )
+
     heredoc = run("cat <<EOF\nhello\nEOF\n")
     require(heredoc.returncode == 0 and heredoc.stdout == "hello\n", "here-document collection failed")
 
