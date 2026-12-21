@@ -781,11 +781,11 @@ int run_popd(const std::vector<std::string>& argv, Context& context) {
     return 1;
   }
   const std::string target = context.state.directory_stack.back();
-  context.state.directory_stack.pop_back();
   if (chdir(target.c_str()) != 0) {
     error(context, std::string("popd: ") + std::strerror(errno));
     return 1;
   }
+  context.state.directory_stack.pop_back();
   char buf[4096];
   if (getcwd(buf, sizeof(buf)) != nullptr) {
     context.state.set("PWD", buf);
