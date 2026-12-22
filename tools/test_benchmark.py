@@ -30,6 +30,14 @@ class BenchmarkTests(unittest.TestCase):
                         benchmark.main()
                 self.assertFalse((root / "artifacts/benchmark.json").exists())
 
+    def test_failed_warmup_cannot_be_hidden_by_successful_sample(self):
+        failure = subprocess.CompletedProcess([], 1, "", "warmup failed")
+        success = subprocess.CompletedProcess([], 0, "PROBE", "")
+        with patch.object(benchmark.subprocess, "run", side_effect=[failure, success]) as run:
+            with self.assertRaisesRegex(RuntimeError, "warmup.*status=1"):
+                benchmark.sample(["fixture-shell"], repetitions=1, warmup=1)
+            self.assertEqual(run.call_count, 1)
+
     def test_requested_samples_keep_slow_measurements_and_original_order(self):
         durations = [4, 1, 9, 2]
         ticks = []
