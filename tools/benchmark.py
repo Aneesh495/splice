@@ -18,8 +18,10 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 def sample(command: list[str], repetitions: int, warmup: int) -> list[float]:
     for _ in range(warmup):
-        subprocess.run(command, env={**os.environ, "LC_ALL": "C"}, stdin=subprocess.DEVNULL,
-                       capture_output=True, text=True, check=False)
+        result = subprocess.run(command, env={**os.environ, "LC_ALL": "C"}, stdin=subprocess.DEVNULL,
+                                capture_output=True, text=True, check=False)
+        if result.returncode != 0 or not result.stdout.endswith("PROBE"):
+            raise RuntimeError(f"warmup failed: {command} status={result.returncode} stdout={result.stdout!r}")
     pool = []
     for _ in range(repetitions):
         start = time.monotonic_ns()
