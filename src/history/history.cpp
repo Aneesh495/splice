@@ -99,7 +99,10 @@ bool Store::append(Entry entry) {
   output << encode(entry);
   if (!output) return false;
   entries_.push_back(std::move(entry));
-  if (entries_.size() > retention_) return rewrite_locked();
+  if (entries_.size() > retention_) {
+    entries_.erase(entries_.begin(), entries_.end() - static_cast<std::ptrdiff_t>(retention_));
+    return rewrite_locked();
+  }
   return true;
 }
 
