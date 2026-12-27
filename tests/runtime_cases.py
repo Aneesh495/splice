@@ -402,8 +402,6 @@ def main() -> int:
             "break inside a loop stopped working")
 
     print("runtime cases: 82 passed")
-
-    print("runtime cases: 82 passed")
     return 0
 
 
