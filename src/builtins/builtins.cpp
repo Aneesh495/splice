@@ -28,13 +28,21 @@
 namespace splice_shell::builtins {
 namespace {
 
-void write_all(int fd, std::string_view value) {
+thread_local bool output_write_failed = false;
+thread_local int tracked_output_fd = -1;
+
+bool write_all(int fd, std::string_view value) {
   std::size_t offset = 0;
   while (offset < value.size()) {
     const ssize_t written = ::write(fd, value.data() + offset, value.size() - offset);
-    if (written <= 0) return;
+    if (written < 0 && errno == EINTR) continue;
+    if (written <= 0) {
+      if (fd == tracked_output_fd) output_write_failed = true;
+      return false;
+    }
     offset += static_cast<std::size_t>(written);
   }
+  return true;
 }
 
 
@@ -1156,7 +1164,7 @@ bool is_builtin(std::string_view name) noexcept {
   return std::find(builtin_names.begin(), builtin_names.end(), name) != builtin_names.end();
 }
 
-Result run(const std::vector<std::string>& argv, Context& context) {
+Result run_builtin(const std::vector<std::string>& argv, Context& context) {
   if (argv.empty()) return Result{true, 0, false};
   std::string_view name(argv.front());
   if (name == "/usr/bin/printf" || name == "/bin/printf") name = "printf";
@@ -1532,6 +1540,21 @@ Result run(const std::vector<std::string>& argv, Context& context) {
     result.status = 2;
   }
   context.state.last_status = result.status;
+  return result;
+}
+
+
+Result run(const std::vector<std::string>& argv, Context& context) {
+  output_write_failed = false;
+  tracked_output_fd = context.output_fd;
+  Result result = run_builtin(argv, context);
+  tracked_output_fd = -1;
+  // A builtin that could not write its output must not report success.
+  if (output_write_failed && result.recognized && result.status == 0) {
+    result.status = 1;
+    context.state.last_status = 1;
+  }
+  output_write_failed = false;
   return result;
 }
 
