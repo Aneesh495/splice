@@ -465,6 +465,10 @@ def main() -> int:
 
     print("runtime cases passed")
 
+    printf_plus = run('printf "%+d\n" 3')
+    require(printf_plus.stdout == "+3\n", "printf %+d omitted the plus sign")
+    printf_alt = run('printf "%#x\n" 255')
+    require(printf_alt.stdout == "0xff\n", "printf %#x omitted the 0x prefix")
     printf_bad = run('printf "%d\n" abc; echo st:$?')
     require(printf_bad.stdout.endswith("st:1\n") and "expected numeric value" in printf_bad.stderr,
             "printf %d accepted a non-numeric operand")

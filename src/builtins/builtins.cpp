@@ -333,6 +333,8 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
           return 1;
         }
         std::string val_str = std::to_string(val);
+        if (val >= 0 && flags.find('+') != std::string::npos) val_str.insert(0, "+");
+        else if (val >= 0 && flags.find(' ') != std::string::npos) val_str.insert(0, " ");
         if (width > 0 && static_cast<int>(val_str.size()) < width) {
           const std::size_t pad = static_cast<std::size_t>(width) - val_str.size();
           if (flags.find('0') != std::string::npos) val_str.insert(val < 0 ? 1 : 0, pad, '0');
@@ -355,9 +357,17 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
         consumed_argument = true;
         std::ostringstream ss;
         if (specifier == 'u') ss << val;
-        else if (specifier == 'o') ss << std::oct << val;
-        else if (specifier == 'x') ss << std::hex << val;
-        else if (specifier == 'X') ss << std::hex << std::uppercase << val;
+        else if (specifier == 'o') {
+          if (flags.find('#') != std::string::npos && val != 0) ss << '0';
+          ss << std::oct << val;
+        }
+        else if (specifier == 'x') {
+          if (flags.find('#') != std::string::npos && val != 0) ss << "0x";
+          ss << std::hex << val;
+        } else if (specifier == 'X') {
+          if (flags.find('#') != std::string::npos && val != 0) ss << "0X";
+          ss << std::hex << std::uppercase << val;
+        }
         output += ss.str();
       } else if (specifier == 'f' || specifier == 'F' || specifier == 'e' || specifier == 'E' ||
                  specifier == 'g' || specifier == 'G') {
