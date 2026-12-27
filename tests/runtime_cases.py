@@ -450,6 +450,15 @@ def main() -> int:
     found_type = run('type ls')
     require(found_type.returncode == 0 and found_type.stdout.startswith("ls is /") ,
             "type did not report the path of an external command")
+    
+    bang_test = run('[ ! -f /nope ]; echo st:$?')
+    require(bang_test.returncode == 0 and bang_test.stdout == "st:0\n",
+            "[ ! ... ] was rejected as a pipeline negation")
+    bang_arg = run('echo !')
+    require(bang_arg.returncode == 0 and bang_arg.stdout == "!\n",
+            "! was rejected as a command argument")
+    bang_pipeline = run('! false; echo st:$?')
+    require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
 
     print("runtime cases passed")
     return 0
