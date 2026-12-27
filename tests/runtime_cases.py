@@ -401,7 +401,17 @@ def main() -> int:
     require(break_inside.stdout == "1\ndone\n",
             "break inside a loop stopped working")
 
-    print("runtime cases: 82 passed")
+
+    logical_symlink = run('cd /tmp && mkdir -p splice-logical-real splice-logical-holder && ln -sfn /tmp/splice-logical-real splice-logical-holder/link && cd /tmp/splice-logical-holder/link && pwd && cd .. && pwd')
+    require(logical_symlink.stdout == "/tmp/splice-logical-holder/link\n/tmp/splice-logical-holder\n",
+            "cd did not keep the logical path through a symlink")
+    physical_symlink = run('cd -P /tmp/splice-logical-holder/link && pwd && cd .. && pwd')
+    require(physical_symlink.stdout == "/tmp/splice-logical-real\n/tmp\n",
+            "cd -P did not use the physical path")
+    cd_dashdash = run('cd -- /tmp && pwd')
+    require(cd_dashdash.stdout == "/tmp\n", "cd -- did not accept a directory operand")
+
+    print("runtime cases: 85 passed")
     return 0
 
 
