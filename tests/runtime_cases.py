@@ -323,7 +323,14 @@ def main() -> int:
     require(plain_unset.stdout == "after=0 []\n" and plain_unset.returncode == 0,
             "unsetting an ordinary variable failed")
 
-    print("runtime cases: 59 passed")
+    cond_glob = run('[[ abc == a* ]]; echo $?')
+    require(cond_glob.stdout == "0\n",
+            "[[ ]] pathname-expanded an unquoted pattern")
+    cond_split = run("x='a b'; [[ $x == 'a b' ]]; echo $?")
+    require(cond_split.stdout == "0\n",
+            "[[ ]] field-split an unquoted expansion")
+
+    print("runtime cases: 61 passed")
     return 0
 
 
