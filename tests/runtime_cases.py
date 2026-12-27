@@ -435,6 +435,12 @@ def main() -> int:
             "a successful echo write changed status")
 
     print("runtime cases passed")
+
+    printf_plus = run('printf "%+d\n" 3')
+    require(printf_plus.stdout == "+3\n", "printf %+d omitted the plus sign")
+    printf_alt = run('printf "%#x\n" 255')
+    require(printf_alt.stdout == "0xff\n", "printf %#x omitted the 0x prefix")
+
     return 0
 
 
