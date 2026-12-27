@@ -1542,12 +1542,30 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
   } else if (name == "hash") {
     result.status = 0;
   } else if (name == "umask") {
-    if (argv.size() == 1) {
+    const bool symbolic = argv.size() >= 2 && argv[1] == "-S";
+    if (argv.size() == 1 || (symbolic && argv.size() == 2)) {
       const mode_t old = umask(0);
       umask(old);
-      char buffer[16];
-      std::snprintf(buffer, sizeof(buffer), "%04o\n", old);
-      write_all(context.output_fd, buffer);
+      if (symbolic) {
+        std::string text;
+        const char* who = "ugo";
+        const mode_t masks[3] = {0700, 0070, 0007};
+        const mode_t bits[3][3] = {{0400, 0200, 0100}, {0040, 0020, 0010}, {0004, 0002, 0001}};
+        for (int i = 0; i < 3; ++i) {
+          if (i != 0) text.push_back(',');
+          text.push_back(who[i]);
+          text.push_back('=');
+          if ((old & bits[i][0]) == 0) text.push_back('r');
+          if ((old & bits[i][1]) == 0) text.push_back('w');
+          if ((old & bits[i][2]) == 0) text.push_back('x');
+        }
+        text.push_back('\n');
+        write_all(context.output_fd, text);
+      } else {
+        char buffer[16];
+        std::snprintf(buffer, sizeof(buffer), "%04o\n", old);
+        write_all(context.output_fd, buffer);
+      }
     } else {
       int value = 0;
       if (!number(argv[1], value, 8)) result.status = 2;
