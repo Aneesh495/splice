@@ -329,6 +329,18 @@ def main() -> int:
     cond_split = run("x='a b'; [[ $x == 'a b' ]]; echo $?")
     require(cond_split.stdout == "0\n",
             "[[ ]] field-split an unquoted expansion")
+    quoted_case = run('case abc in "a*") echo yes;; *) echo no;; esac')
+    require(quoted_case.stdout == "no\n",
+            "a quoted case pattern treated * as a wildcard")
+    escaped_case = run('case abc in a\\*) echo yes;; *) echo no;; esac')
+    require(escaped_case.stdout == "no\n",
+            "an escaped case pattern treated * as a wildcard")
+    quoted_cond = run('[[ abc == "a*" ]]; echo $?')
+    require(quoted_cond.stdout == "1\n",
+            "a quoted [[ ]] pattern treated * as a wildcard")
+    plain_case = run('case abc in a*) echo yes;; *) echo no;; esac')
+    require(plain_case.stdout == "yes\n",
+            "an unquoted case pattern stopped matching")
 
     braces = run('echo {a,b} {1..3} pre{x,y}post')
     require(braces.stdout == "a b 1 2 3 prexpost preypost\n",
@@ -356,7 +368,7 @@ def main() -> int:
     require(pipeline_export.stdout == "bar\n",
             "export did not reach an external command in a pipeline")
 
-    print("runtime cases: 69 passed")
+    print("runtime cases: 73 passed")
     return 0
 
 

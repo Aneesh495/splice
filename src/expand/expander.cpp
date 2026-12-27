@@ -1469,29 +1469,37 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
     result.command_substitution_status = substitution_status_;
     return result;
   }
+  std::string quote_mask;
   for (const auto& part : word.parts) {
     if (part.kind == syntax::WordPartKind::SingleQuoted) {
       append_literal(part.text);
+      quote_mask.append(part.text.size(), 'q');
       had_quoted = true;
     } else if (part.kind == syntax::WordPartKind::Literal || part.kind == syntax::WordPartKind::DoubleQuoted) {
       const bool quoted = part.kind == syntax::WordPartKind::DoubleQuoted;
       std::string fragment_mask;
-      value += expand_fragment(part.text, quoted, had_unquoted, had_quoted, result.error, &fragment_mask);
+      const std::string fragment = expand_fragment(part.text, quoted, had_unquoted, had_quoted, result.error, &fragment_mask);
+      value += fragment;
       split_mask += fragment_mask;
+      quote_mask.append(fragment.size(), quoted ? 'q' : 'u');
     } else if (part.kind == syntax::WordPartKind::Escaped) {
       append_literal(part.text);
+      quote_mask.append(part.text.size(), 'q');
       had_quoted = true;
     } else if (part.kind == syntax::WordPartKind::Parameter) {
       bool defined = false;
       const std::string text = parameter(part.text, defined, result.error);
       value += text;
       split_mask.append(text.size(), '1');
+      quote_mask.append(text.size(), 'u');
       had_unquoted = true;
     } else if (part.kind == syntax::WordPartKind::Arithmetic || part.kind == syntax::WordPartKind::CommandSubstitution) {
       const std::string wrapper = part.kind == syntax::WordPartKind::Arithmetic ? "$((" + part.text + "))" : "$(" + part.text + ")";
       std::string fragment_mask;
-      value += expand_fragment(wrapper, false, had_unquoted, had_quoted, result.error, &fragment_mask);
+      const std::string fragment = expand_fragment(wrapper, false, had_unquoted, had_quoted, result.error, &fragment_mask);
+      value += fragment;
       split_mask += fragment_mask;
+      quote_mask.append(fragment.size(), 'u');
     }
     if (!result.error.empty()) {
       result.saw_command_substitution = substitution_seen_;
@@ -1505,6 +1513,18 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
   }
   if (context == ExpansionContext::Pattern) {
     // Case patterns are expanded but never field-split or pathname-expanded.
+    // Quoted or escaped metacharacters match literally.
+    if (quote_mask.size() == value.size()) {
+      std::string pattern;
+      for (std::size_t i = 0; i < value.size(); ++i) {
+        const char ch = value[i];
+        if (quote_mask[i] == 'q' && (ch == '*' || ch == '?' || ch == '[' || ch == '\\' || ch == '(' || ch == '|' || ch == ')')) {
+          pattern.push_back('\\');
+        }
+        pattern.push_back(ch);
+      }
+      value = std::move(pattern);
+    }
     result.fields.push_back(Field{std::move(value), had_quoted});
     result.saw_command_substitution = substitution_seen_;
     result.command_substitution_status = substitution_status_;

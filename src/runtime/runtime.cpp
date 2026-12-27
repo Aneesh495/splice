@@ -1108,7 +1108,8 @@ int Runtime::execute_cond(const syntax::CondNodePtr& cond) {
     return builtins::run({"test", cond->op_text, arg}, ctx).status;
   }
   if (cond->op == syntax::CondOp::Binary) {
-    // [[ ]] operands are not field-split or pathname-expanded.
+    // [[ ]] operands are not field-split or pathname-expanded, and quoted
+    // pattern characters on the right stay literal through pattern expansion.
     auto left_res = expander_.word(cond->left, expand::ExpansionContext::Pattern);
     auto right_res = expander_.word(cond->right, expand::ExpansionContext::Pattern);
     const std::string left = left_res.fields.empty() ? "" : left_res.fields.front().value;
