@@ -119,6 +119,10 @@ bool number_ll(std::string_view value, long long& output, int base = 10) {
 // printf numeric operands accept an optional sign, 0x/0X hexadecimal, a
 // leading-zero octal form, and a leading quote that yields a character value.
 bool printf_integer(std::string_view value, long long& output) {
+  if (value.empty()) {
+    output = 0;
+    return true;
+  }
   std::size_t index = 0;
   while (index < value.size() && (value[index] == ' ' || value[index] == '\t' || value[index] == '\n')) ++index;
   bool negative = false;
@@ -155,9 +159,10 @@ bool printf_integer(std::string_view value, long long& output) {
   unsigned long long magnitude = 0;
   const auto result = std::from_chars(value.data() + index, value.data() + value.size(), magnitude, base);
   if (result.ec != std::errc{} || result.ptr == value.data() + index) return false;
+  const bool complete = result.ptr == value.data() + value.size();
   const long long signed_value = static_cast<long long>(magnitude);
   output = negative ? -signed_value : signed_value;
-  return true;
+  return complete;
 }
 
 std::string shell_escape(std::string_view value) {
@@ -319,8 +324,14 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
         output.push_back(val.empty() ? '\0' : val.front());
       } else if (specifier == 'd' || specifier == 'i') {
         long long val = 0;
-        if (argument < argv.size()) printf_integer(argv[argument++], val);
+        bool invalid_integer = false;
+        if (argument < argv.size() && !printf_integer(argv[argument++], val)) invalid_integer = true;
         consumed_argument = true;
+        if (invalid_integer) {
+          error(context, "printf: expected numeric value");
+          write_all(context.output_fd, output + std::to_string(val));
+          return 1;
+        }
         std::string val_str = std::to_string(val);
         if (width > 0 && static_cast<int>(val_str.size()) < width) {
           const std::size_t pad = static_cast<std::size_t>(width) - val_str.size();
@@ -331,10 +342,15 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
         output += val_str;
       } else if (specifier == 'u' || specifier == 'o' || specifier == 'x' || specifier == 'X') {
         unsigned long long val = 0;
+        bool invalid_integer = false;
         if (argument < argv.size()) {
           long long signed_val = 0;
-          printf_integer(argv[argument++], signed_val);
+          if (!printf_integer(argv[argument++], signed_val)) invalid_integer = true;
           val = static_cast<unsigned long long>(signed_val);
+        }
+        if (invalid_integer) {
+          error(context, "printf: expected numeric value");
+          return 1;
         }
         consumed_argument = true;
         std::ostringstream ss;
