@@ -368,7 +368,14 @@ def main() -> int:
     require(pipeline_export.stdout == "bar\n",
             "export did not reach an external command in a pipeline")
 
-    print("runtime cases: 73 passed")
+    return_outside = run('return 3; echo after')
+    require(return_outside.stdout == "after\n" and "can only return from a function" in return_outside.stderr,
+            "return outside a function stopped the script")
+    return_inside = run('f() { return 4; }; f; echo $?')
+    require(return_inside.stdout == "4\n",
+            "return inside a function stopped working")
+
+    print("runtime cases: 75 passed")
     return 0
 
 

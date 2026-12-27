@@ -1304,6 +1304,11 @@ Result run(const std::vector<std::string>& argv, Context& context) {
       }
     }
   } else if (name == "return") {
+    if (context.state.function_frames.empty()) {
+      error(context, "return: can only return from a function");
+      result.status = 1;
+      return result;
+    }
     context.state.return_requested = true;
     int status = 0;
     if (argv.size() > 1 && number(argv[1], status)) {
