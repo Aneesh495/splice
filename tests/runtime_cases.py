@@ -464,6 +464,11 @@ def main() -> int:
     require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
 
     print("runtime cases passed")
+
+    printf_b_stop = run('printf "%b\\n" "a\\\\cb\\\\nc"')
+    require(printf_b_stop.returncode == 0 and printf_b_stop.stdout == "a",
+            "printf %b did not stop at backslash-c")
+
     return 0
 
 

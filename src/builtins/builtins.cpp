@@ -179,7 +179,7 @@ std::string shell_escape(std::string_view value) {
   return result;
 }
 
-std::string unescape_printf(std::string_view value) {
+std::string unescape_printf(std::string_view value, bool* stop = nullptr) {
   std::string result;
   for (std::size_t index = 0; index < value.size(); ++index) {
     if (value[index] != '\\' || index + 1 >= value.size()) {
@@ -222,6 +222,9 @@ std::string unescape_printf(std::string_view value) {
         result.push_back(static_cast<char>(value_number));
         break;
       }
+      case 'c':
+        if (stop != nullptr) *stop = true;
+        return result;
       default: result.push_back(escaped); break;
     }
   }
@@ -304,7 +307,12 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
       } else if (specifier == 'b') {
         std::string val = argument < argv.size() ? argv[argument++] : std::string{};
         consumed_argument = true;
-        output += unescape_printf(val);
+        bool stop = false;
+        output += unescape_printf(val, &stop);
+        if (stop) {
+          write_all(context.output_fd, output);
+          return 0;
+        }
       } else if (specifier == 'c') {
         std::string val = argument < argv.size() ? argv[argument++] : std::string{};
         consumed_argument = true;
