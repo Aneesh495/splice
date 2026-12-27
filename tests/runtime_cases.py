@@ -323,7 +323,20 @@ def main() -> int:
     require(plain_unset.stdout == "after=0 []\n" and plain_unset.returncode == 0,
             "unsetting an ordinary variable failed")
 
-    print("runtime cases: 59 passed")
+    braces = run('echo {a,b} {1..3} pre{x,y}post')
+    require(braces.stdout == "a b 1 2 3 prexpost preypost\n",
+            "brace expansion did not expand command words")
+    quoted_braces = run("echo \"{a,b}\" '{a,b}'")
+    require(quoted_braces.stdout == "{a,b} {a,b}\n",
+            "quoted braces were expanded")
+    brace_for = run('for i in {1..3}; do printf "%s" "$i"; done; echo')
+    require(brace_for.stdout == "123\n",
+            "brace expansion did not expand for-loop words")
+    assigned_braces = run('x={a,b}; echo "$x"')
+    require(assigned_braces.stdout == "{a,b}\n",
+            "brace expansion changed an assignment")
+
+    print("runtime cases: 63 passed")
     return 0
 
 
