@@ -1221,9 +1221,22 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
       physical = argv[argi] == "-P";
       ++argi;
     }
-    const std::string destination = argi >= argv.size() ? context.state.value("HOME") : argv[argi];
+    bool dash = argi < argv.size() && argv[argi] == "-";
+    std::string destination = argi >= argv.size() ? context.state.value("HOME") : argv[argi];
+    bool missing_oldpwd = false;
+    if (dash) {
+      if (!context.state.is_set("OLDPWD")) {
+        error(context, "cd: OLDPWD not set");
+        result.status = 1;
+        missing_oldpwd = true;
+      } else {
+        destination = context.state.value("OLDPWD");
+      }
+    }
     const std::string previous = logical_directory(context.state);
-    if (chdir(destination.c_str()) != 0) {
+    if (missing_oldpwd) {
+      // OLDPWD was missing; the error is already reported.
+    } else if (chdir(destination.c_str()) != 0) {
       error(context, std::string("cd: ") + std::strerror(errno));
       result.status = 1;
     } else {
@@ -1246,6 +1259,7 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
         context.state.set("OLDPWD", previous, context.state.is_exported("OLDPWD"));
         context.state.set("PWD", current, context.state.is_exported("PWD"));
         context.state.current_directory = current;
+        if (dash) write_all(context.output_fd, std::string(current) + "\n");
       }
     }
   } else if (name == "test" || name == "[") {
