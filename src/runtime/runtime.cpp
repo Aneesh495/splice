@@ -996,7 +996,7 @@ int Runtime::execute_for(const syntax::CommandPtr& command) {
     words = state_.positional;
   } else {
     for (const auto& w : command->for_cmd->words) {
-      auto res = expander_.word(w);
+      auto res = expander_.words({w});
       for (const auto& f : res.fields) words.push_back(f.value);
     }
   }
