@@ -375,7 +375,15 @@ def main() -> int:
     require(return_inside.stdout == "4\n",
             "return inside a function stopped working")
 
-    print("runtime cases: 75 passed")
+    missing_input = run('cat < missing-input-file')
+    require(missing_input.returncode == 1 and "redirection failed" in missing_input.stderr
+            and "child launch failed" not in missing_input.stderr,
+            "a missing input redirection was reported as a child launch failure")
+    missing_command = run('no-such-command-xyz')
+    require(missing_command.returncode == 127 and "child launch failed" in missing_command.stderr,
+            "a missing command lost its launch failure status")
+
+    print("runtime cases: 77 passed")
     return 0
 
 
