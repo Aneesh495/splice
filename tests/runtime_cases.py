@@ -402,6 +402,9 @@ def main() -> int:
             "break inside a loop stopped working")
 
 
+    int64_min = run('echo $(( -9223372036854775808 ))')
+    require(int64_min.returncode == 0 and int64_min.stdout == "-9223372036854775808\n",
+            "arithmetic rejected the minimum signed 64-bit literal")
     empty_ifs_star = run('IFS=; set -- a b; echo "$*"')
     require(empty_ifs_star.stdout == "ab\n",
             "quoted $* joined with a space when IFS was empty")
