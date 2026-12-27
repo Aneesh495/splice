@@ -402,6 +402,14 @@ def main() -> int:
             "break inside a loop stopped working")
 
 
+    logical_symlink = run('cd /tmp && mkdir -p splice-logical-real splice-logical-holder && ln -sfn /tmp/splice-logical-real splice-logical-holder/link && cd /tmp/splice-logical-holder/link && pwd && cd .. && pwd')
+    require(logical_symlink.stdout == "/tmp/splice-logical-holder/link\n/tmp/splice-logical-holder\n",
+            "cd did not keep the logical path through a symlink")
+    physical_symlink = run('cd -P /tmp/splice-logical-holder/link && pwd && cd .. && pwd')
+    require(physical_symlink.stdout == "/tmp/splice-logical-real\n/tmp\n",
+            "cd -P did not use the physical path")
+    cd_dashdash = run('cd -- /tmp && pwd')
+    require(cd_dashdash.stdout == "/tmp\n", "cd -- did not accept a directory operand")
     int64_min = run('echo $(( -9223372036854775808 ))')
     require(int64_min.returncode == 0 and int64_min.stdout == "-9223372036854775808\n",
             "arithmetic rejected the minimum signed 64-bit literal")
