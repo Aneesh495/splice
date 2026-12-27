@@ -368,7 +368,15 @@ def main() -> int:
     require(pipeline_export.stdout == "bar\n",
             "export did not reach an external command in a pipeline")
 
-    print("runtime cases: 73 passed")
+    missing_input = run('cat < missing-input-file')
+    require(missing_input.returncode == 1 and "redirection failed" in missing_input.stderr
+            and "child launch failed" not in missing_input.stderr,
+            "a missing input redirection was reported as a child launch failure")
+    missing_command = run('no-such-command-xyz')
+    require(missing_command.returncode == 127 and "child launch failed" in missing_command.stderr,
+            "a missing command lost its launch failure status")
+
+    print("runtime cases: 75 passed")
     return 0
 
 

@@ -854,8 +854,12 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
   close(error_read);
   if (error_size == static_cast<ssize_t>(sizeof(ChildError))) {
     const auto* error_value = reinterpret_cast<const ChildError*>(error_bytes);
+    if (error_value->operation == kErrorOpen || error_value->operation == kErrorDup) {
+      report_error(std::string("redirection failed: ") + std::strerror(error_value->error_number));
+      return 1;
+    }
     report_error(std::string("child launch failed: ") + std::strerror(error_value->error_number));
-    return error_value->operation == kErrorExec ? (error_value->error_number == EACCES ? 126 : 127) : 125;
+    return error_value->error_number == EACCES ? 126 : 127;
   }
   return status;
 }
