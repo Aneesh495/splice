@@ -88,6 +88,18 @@ CommandPtr Parser::parse_simple() {
       ++index_;
       continue;
     }
+    // `!` negates a pipeline only at the start of a command. As an argument,
+    // including `[ ! ... ]` and `test ! ...`, it is an ordinary word.
+    if (saw_word && current().is(TokenKind::Bang)) {
+      Word bang;
+      bang.span = current().span;
+      bang.spelling = "!";
+      bang.parts.push_back(WordPart{WordPartKind::Literal, current().span, "!"});
+      command->simple.words.push_back(std::move(bang));
+      command->span.end = current().span.end;
+      ++index_;
+      continue;
+    }
     if (saw_word && command->simple.words.back().spelling.ends_with('=') && current().is(TokenKind::LeftParen)) {
       Word& assign_word = command->simple.words.back();
       assign_word.spelling += "(";
