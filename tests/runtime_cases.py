@@ -323,6 +323,12 @@ def main() -> int:
     require(plain_unset.stdout == "after=0 []\n" and plain_unset.returncode == 0,
             "unsetting an ordinary variable failed")
 
+    cond_glob = run('[[ abc == a* ]]; echo $?')
+    require(cond_glob.stdout == "0\n",
+            "[[ ]] pathname-expanded an unquoted pattern")
+    cond_split = run("x='a b'; [[ $x == 'a b' ]]; echo $?")
+    require(cond_split.stdout == "0\n",
+            "[[ ]] field-split an unquoted expansion")
     quoted_case = run('case abc in "a*") echo yes;; *) echo no;; esac')
     require(quoted_case.stdout == "no\n",
             "a quoted case pattern treated * as a wildcard")
@@ -362,7 +368,7 @@ def main() -> int:
     require(pipeline_export.stdout == "bar\n",
             "export did not reach an external command in a pipeline")
 
-    print("runtime cases: 71 passed")
+    print("runtime cases: 73 passed")
     return 0
 
 
