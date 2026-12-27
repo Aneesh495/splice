@@ -368,6 +368,14 @@ def main() -> int:
     require(pipeline_export.stdout == "bar\n",
             "export did not reach an external command in a pipeline")
 
+    local_outside = run('x=global; local x=local; echo $x')
+    require(local_outside.stdout == "global\n"
+            and "can only be used in a function" in local_outside.stderr,
+            "local outside a function changed a global variable")
+    local_inside = run('f() { local x=2; echo $x; }; x=1; f; echo $x')
+    require(local_inside.stdout == "2\n1\n",
+            "local inside a function did not stay local")
+
     missing_input = run('cat < missing-input-file')
     require(missing_input.returncode == 1 and "redirection failed" in missing_input.stderr
             and "child launch failed" not in missing_input.stderr,
@@ -386,7 +394,9 @@ def main() -> int:
     require(break_inside.stdout == "1\ndone\n",
             "break inside a loop stopped working")
 
-    print("runtime cases: 78 passed")
+    print("runtime cases: 80 passed")
+
+    print("runtime cases: 77 passed")
     return 0
 
 
