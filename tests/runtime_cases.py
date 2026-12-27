@@ -401,7 +401,15 @@ def main() -> int:
     require(break_inside.stdout == "1\ndone\n",
             "break inside a loop stopped working")
 
-    print("runtime cases: 82 passed")
+
+    cd_dash = run('cd /tmp && cd - && pwd')
+    require(cd_dash.returncode == 0 and cd_dash.stdout.splitlines()[-1] == str(pathlib.Path.cwd()),
+            "cd - did not return to the previous directory")
+    cd_dash_missing = run('unset OLDPWD; cd -; echo st:$?')
+    require(cd_dash_missing.stdout == "st:1\n" and "OLDPWD not set" in cd_dash_missing.stderr,
+            "cd - did not reject a missing OLDPWD")
+
+    print("runtime cases: 84 passed")
     return 0
 
 
