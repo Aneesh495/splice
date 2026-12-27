@@ -402,6 +402,15 @@ def main() -> int:
             "break inside a loop stopped working")
 
 
+    empty_ifs_star = run('IFS=; set -- a b; echo "$*"')
+    require(empty_ifs_star.stdout == "ab\n",
+            "quoted $* joined with a space when IFS was empty")
+    colon_ifs_star = run('IFS=:; set -- a b; echo "$*"')
+    require(colon_ifs_star.stdout == "a:b\n",
+            "quoted $* did not join with the first IFS character")
+    unset_ifs_star = run('unset IFS; set -- a b; echo "$*"')
+    require(unset_ifs_star.stdout == "a b\n",
+            "quoted $* did not join with a space when IFS was unset")
     cd_dash = run('cd /tmp && cd - && pwd')
     require(cd_dash.returncode == 0 and cd_dash.stdout.splitlines()[-1] == str(pathlib.Path.cwd()),
             "cd - did not return to the previous directory")
@@ -431,6 +440,7 @@ def main() -> int:
     require(found_type.returncode == 0 and found_type.stdout.startswith("ls is /") ,
             "type did not report the path of an external command")
 
+    print("runtime cases passed")
     return 0
 
 
