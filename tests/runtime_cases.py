@@ -323,7 +323,20 @@ def main() -> int:
     require(plain_unset.stdout == "after=0 []\n" and plain_unset.returncode == 0,
             "unsetting an ordinary variable failed")
 
-    print("runtime cases: 59 passed")
+    exported = run('export FOO=bar; /usr/bin/printenv FOO')
+    require(exported.returncode == 0 and exported.stdout == "bar\n",
+            "export did not place the variable in an external command environment")
+    exported_later = run('FOO=bar; export FOO; /usr/bin/printenv FOO')
+    require(exported_later.returncode == 0 and exported_later.stdout == "bar\n",
+            "export of an existing variable did not reach an external command")
+    unexported = run('FOO=bar; /usr/bin/printenv FOO; echo done')
+    require(unexported.stdout == "done\n",
+            "an unexported shell variable leaked into an external command")
+    pipeline_export = run('export FOO=bar; /usr/bin/printenv FOO | cat')
+    require(pipeline_export.stdout == "bar\n",
+            "export did not reach an external command in a pipeline")
+
+    print("runtime cases: 63 passed")
     return 0
 
 
