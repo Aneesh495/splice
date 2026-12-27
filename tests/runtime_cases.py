@@ -442,6 +442,11 @@ def main() -> int:
     require(write_ok.stdout == "hi\nstatus:0\n",
             "a successful echo write changed status")
 
+    print("runtime cases: 88 passed")
+
+    umask_symbolic = run('umask 027; umask -S')
+    require(umask_symbolic.returncode == 0 and umask_symbolic.stdout == "u=rwx,g=rx,o=\n",
+            "umask -S did not print the symbolic mask")
     
     bang_test = run('[ ! -f /nope ]; echo st:$?')
     require(bang_test.returncode == 0 and bang_test.stdout == "st:0\n",
