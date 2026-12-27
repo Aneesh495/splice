@@ -409,7 +409,20 @@ def main() -> int:
     require(cd_dash_missing.stdout == "st:1\n" and "OLDPWD not set" in cd_dash_missing.stderr,
             "cd - did not reject a missing OLDPWD")
 
-    print("runtime cases: 84 passed")
+    write_full = run('echo hi > /dev/full; echo status:$?')
+    require(write_full.stdout == "status:1\n",
+            "echo did not report a failed write to /dev/full")
+    printf_full = run('printf hi > /dev/full; echo status:$?')
+    require(printf_full.stdout == "status:1\n",
+            "printf did not report a failed write to /dev/full")
+    closed_stdout = run('echo hi >&-; echo status:$?')
+    require(closed_stdout.stdout == "status:1\n",
+            "echo did not report a write to a closed stdout")
+    write_ok = run('echo hi; echo status:$?')
+    require(write_ok.stdout == "hi\nstatus:0\n",
+            "a successful echo write changed status")
+
+    print("runtime cases: 88 passed")
     return 0
 
 
