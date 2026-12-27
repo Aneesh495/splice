@@ -432,6 +432,14 @@ def main() -> int:
             "a successful echo write changed status")
 
     print("runtime cases passed")
+
+    printf_bad = run('printf "%d\n" abc; echo st:$?')
+    require(printf_bad.stdout.endswith("st:1\n") and "expected numeric value" in printf_bad.stderr,
+            "printf %d accepted a non-numeric operand")
+    printf_empty = run('printf "%d\n" ""')
+    require(printf_empty.returncode == 0 and printf_empty.stdout == "0\n",
+            "printf %d rejected an empty operand")
+
     return 0
 
 
