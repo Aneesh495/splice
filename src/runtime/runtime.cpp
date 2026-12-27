@@ -689,16 +689,14 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
   for (const auto& a : command.argv) argv.push_back(const_cast<char*>(a.c_str()));
   argv.push_back(nullptr);
 
-  char** envp_ptr = ::environ;
-  std::vector<std::string> environment;
+  // External commands must see variables marked for export, not only the
+  // environment this process inherited or a prefix assignment.
+  std::vector<std::string> environment = environment_for(command);
   std::vector<char*> envp;
-  if (!command.assignments.empty()) {
-    environment = environment_for(command);
-    envp.reserve(environment.size() + 1);
-    for (const auto& e : environment) envp.push_back(const_cast<char*>(e.c_str()));
-    envp.push_back(nullptr);
-    envp_ptr = envp.data();
-  }
+  envp.reserve(environment.size() + 1);
+  for (const auto& e : environment) envp.push_back(const_cast<char*>(e.c_str()));
+  envp.push_back(nullptr);
+  char** envp_ptr = envp.data();
 
   pid_t spawned_pid = -1;
   int err = posix_spawn(&spawned_pid, executable.c_str(), &file_actions, &attr, argv.data(), envp_ptr);
