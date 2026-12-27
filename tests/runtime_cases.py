@@ -405,6 +405,12 @@ def main() -> int:
     int64_min = run('echo $(( -9223372036854775808 ))')
     require(int64_min.returncode == 0 and int64_min.stdout == "-9223372036854775808\n",
             "arithmetic rejected the minimum signed 64-bit literal")
+    cd_dash = run('cd /tmp && cd - && pwd')
+    require(cd_dash.returncode == 0 and cd_dash.stdout.splitlines()[-1] == str(pathlib.Path.cwd()),
+            "cd - did not return to the previous directory")
+    cd_dash_missing = run('unset OLDPWD; cd -; echo st:$?')
+    require(cd_dash_missing.stdout == "st:1\n" and "OLDPWD not set" in cd_dash_missing.stderr,
+            "cd - did not reject a missing OLDPWD")
 
     write_full = run('echo hi > /dev/full; echo status:$?')
     require(write_full.stdout == "status:1\n",
@@ -419,7 +425,7 @@ def main() -> int:
     require(write_ok.stdout == "hi\nstatus:0\n",
             "a successful echo write changed status")
 
-    print("runtime cases: 87 passed")
+    print("runtime cases passed")
     return 0
 
 
