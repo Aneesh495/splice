@@ -401,7 +401,18 @@ def main() -> int:
     require(break_inside.stdout == "1\ndone\n",
             "break inside a loop stopped working")
 
-    print("runtime cases: 82 passed")
+
+    empty_ifs_star = run('IFS=; set -- a b; echo "$*"')
+    require(empty_ifs_star.stdout == "ab\n",
+            "quoted $* joined with a space when IFS was empty")
+    colon_ifs_star = run('IFS=:; set -- a b; echo "$*"')
+    require(colon_ifs_star.stdout == "a:b\n",
+            "quoted $* did not join with the first IFS character")
+    unset_ifs_star = run('unset IFS; set -- a b; echo "$*"')
+    require(unset_ifs_star.stdout == "a b\n",
+            "quoted $* did not join with a space when IFS was unset")
+
+    print("runtime cases: 85 passed")
     return 0
 
 
