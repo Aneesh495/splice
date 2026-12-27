@@ -323,7 +323,20 @@ def main() -> int:
     require(plain_unset.stdout == "after=0 []\n" and plain_unset.returncode == 0,
             "unsetting an ordinary variable failed")
 
-    print("runtime cases: 59 passed")
+    quoted_case = run('case abc in "a*") echo yes;; *) echo no;; esac')
+    require(quoted_case.stdout == "no\n",
+            "a quoted case pattern treated * as a wildcard")
+    escaped_case = run('case abc in a\\*) echo yes;; *) echo no;; esac')
+    require(escaped_case.stdout == "no\n",
+            "an escaped case pattern treated * as a wildcard")
+    quoted_cond = run('[[ abc == "a*" ]]; echo $?')
+    require(quoted_cond.stdout == "1\n",
+            "a quoted [[ ]] pattern treated * as a wildcard")
+    plain_case = run('case abc in a*) echo yes;; *) echo no;; esac')
+    require(plain_case.stdout == "yes\n",
+            "an unquoted case pattern stopped matching")
+
+    print("runtime cases: 63 passed")
     return 0
 
 

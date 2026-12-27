@@ -1103,14 +1103,17 @@ int Runtime::execute_cond(const syntax::CondNodePtr& cond) {
     return (execute_cond(cond->left_child) == 0 || execute_cond(cond->right_child) == 0) ? 0 : 1;
   }
   if (cond->op == syntax::CondOp::Unary) {
-    auto res = expander_.word(cond->left);
+    // [[ ]] operands are not field-split or pathname-expanded.
+    auto res = expander_.word(cond->left, expand::ExpansionContext::Pattern);
     const std::string arg = res.fields.empty() ? "" : res.fields.front().value;
     builtins::Context ctx{state_, STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO, false, {}, {}, {}};
     return builtins::run({"test", cond->op_text, arg}, ctx).status;
   }
   if (cond->op == syntax::CondOp::Binary) {
-    auto left_res = expander_.word(cond->left);
-    auto right_res = expander_.word(cond->right);
+    // [[ ]] operands are not field-split or pathname-expanded, and quoted
+    // pattern characters on the right stay literal through pattern expansion.
+    auto left_res = expander_.word(cond->left, expand::ExpansionContext::Pattern);
+    auto right_res = expander_.word(cond->right, expand::ExpansionContext::Pattern);
     const std::string left = left_res.fields.empty() ? "" : left_res.fields.front().value;
     const std::string right = right_res.fields.empty() ? "" : right_res.fields.front().value;
 
