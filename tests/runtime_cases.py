@@ -423,6 +423,14 @@ def main() -> int:
             "a successful echo write changed status")
 
     print("runtime cases: 88 passed")
+
+    missing_type = run('type does-not-exist; echo st:$?')
+    require(missing_type.stdout == "st:1\n" and "not found" in missing_type.stderr,
+            "type reported a missing command as an external command")
+    found_type = run('type ls')
+    require(found_type.returncode == 0 and found_type.stdout.startswith("ls is /") ,
+            "type did not report the path of an external command")
+
     return 0
 
 
