@@ -961,8 +961,16 @@ int Runtime::execute_if(const syntax::CommandPtr& command) {
   return exit_requested_ && (fatal_readonly_ || fatal_expansion_) ? 2 : status;
 }
 
+
+struct LoopDepthGuard {
+  int& depth;
+  explicit LoopDepthGuard(int& depth) : depth(depth) { ++depth; }
+  ~LoopDepthGuard() { --depth; }
+};
+
 int Runtime::execute_for(const syntax::CommandPtr& command) {
   if (!command->for_cmd) return 0;
+  LoopDepthGuard loop_guard(state_.loop_depth);
   int status = 0;
   if (command->for_cmd->is_arithmetic) {
     if (!command->for_cmd->arith_init.empty()) {
@@ -1035,6 +1043,7 @@ int Runtime::execute_for(const syntax::CommandPtr& command) {
 
 int Runtime::execute_while(const syntax::CommandPtr& command) {
   if (!command->while_cmd) return 0;
+  LoopDepthGuard loop_guard(state_.loop_depth);
   const bool until = command->while_cmd->until;
   int status = 0;
   while (true) {
