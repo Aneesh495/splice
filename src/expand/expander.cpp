@@ -755,8 +755,14 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     return flags;
   }
   if (expression == "@" || expression == "*") {
-    const std::string ifs = state_.value("IFS");
-    return join_values(state_.positional, ifs.empty() ? " " : ifs.substr(0, 1));
+    // $* joins with the first character of IFS. An empty IFS joins with no
+    // separator; an unset IFS joins with a space.
+    std::string separator = " ";
+    if (state_.is_set("IFS")) {
+      const std::string ifs = state_.value("IFS");
+      separator = ifs.empty() ? "" : ifs.substr(0, 1);
+    }
+    return join_values(state_.positional, separator);
   }
   if (!expression.empty() && std::isdigit(static_cast<unsigned char>(expression.front()))) {
     std::size_t digits = 0;

@@ -410,6 +410,15 @@ def main() -> int:
             "cd -P did not use the physical path")
     cd_dashdash = run('cd -- /tmp && pwd')
     require(cd_dashdash.stdout == "/tmp\n", "cd -- did not accept a directory operand")
+    empty_ifs_star = run('IFS=; set -- a b; echo "$*"')
+    require(empty_ifs_star.stdout == "ab\n",
+            "quoted $* joined with a space when IFS was empty")
+    colon_ifs_star = run('IFS=:; set -- a b; echo "$*"')
+    require(colon_ifs_star.stdout == "a:b\n",
+            "quoted $* did not join with the first IFS character")
+    unset_ifs_star = run('unset IFS; set -- a b; echo "$*"')
+    require(unset_ifs_star.stdout == "a b\n",
+            "quoted $* did not join with a space when IFS was unset")
     cd_dash = run('cd /tmp && cd - && pwd')
     require(cd_dash.returncode == 0 and cd_dash.stdout.splitlines()[-1] == str(pathlib.Path.cwd()),
             "cd - did not return to the previous directory")
