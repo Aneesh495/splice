@@ -45,6 +45,56 @@ bool write_all(int fd, std::string_view value) {
   return true;
 }
 
+
+std::string physical_directory() {
+  char buffer[4096];
+  if (getcwd(buffer, sizeof(buffer)) == nullptr) return {};
+  return buffer;
+}
+
+bool same_directory(const std::string& path, const std::string& physical) {
+  struct stat left {};
+  struct stat right {};
+  if (stat(path.c_str(), &left) != 0 || stat(physical.c_str(), &right) != 0) return false;
+  return left.st_dev == right.st_dev && left.st_ino == right.st_ino;
+}
+
+std::string logical_directory(const expand::ShellState& state) {
+  const std::string physical = physical_directory();
+  if (state.is_set("PWD")) {
+    const std::string pwd = state.value("PWD");
+    if (!pwd.empty() && pwd.front() == '/' && (physical.empty() || same_directory(pwd, physical))) {
+      return pwd;
+    }
+  }
+  return physical;
+}
+
+std::string normalize_logical(std::string path) {
+  std::vector<std::string> parts;
+  std::size_t index = 0;
+  if (!path.empty() && path.front() == '/') index = 1;
+  while (index <= path.size()) {
+    const std::size_t slash = path.find('/', index);
+    const std::string part = path.substr(index, slash == std::string::npos ? std::string::npos : slash - index);
+    if (part.empty() || part == ".") {
+      // skip
+    } else if (part == "..") {
+      if (!parts.empty()) parts.pop_back();
+    } else {
+      parts.push_back(part);
+    }
+    if (slash == std::string::npos) break;
+    index = slash + 1;
+  }
+  std::string result = "/";
+  for (std::size_t i = 0; i < parts.size(); ++i) {
+    if (i != 0) result.push_back('/');
+    result += parts[i];
+  }
+  return result;
+}
+
 void error(Context& context, std::string_view value) {
   write_all(context.error_fd, std::string("splice: ") + std::string(value) + "\n");
 }
@@ -1160,31 +1210,61 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
   } else if (name == "sleep") {
     result.status = run_sleep(argv, context);
   } else if (name == "pwd") {
-    char buffer[4096];
-    if (getcwd(buffer, sizeof(buffer)) == nullptr) result.status = 1;
-    else write_all(context.output_fd, std::string(buffer) + "\n");
+    bool physical = false;
+    for (std::size_t i = 1; i < argv.size(); ++i) {
+      if (argv[i] == "-P") physical = true;
+      else if (argv[i] == "-L") physical = false;
+    }
+    const std::string shown = physical ? physical_directory() : logical_directory(context.state);
+    if (shown.empty()) result.status = 1;
+    else write_all(context.output_fd, shown + "\n");
   } else if (name == "cd") {
-    const bool dash = argv.size() >= 2 && argv[1] == "-";
-    std::string destination = argv.size() < 2 ? context.state.value("HOME") : argv[1];
+    bool physical = false;
+    std::size_t argi = 1;
+    while (argi < argv.size() && (argv[argi] == "-L" || argv[argi] == "-P" || argv[argi] == "--")) {
+      if (argv[argi] == "--") {
+        ++argi;
+        break;
+      }
+      physical = argv[argi] == "-P";
+      ++argi;
+    }
+    bool dash = argi < argv.size() && argv[argi] == "-";
+    std::string destination = argi >= argv.size() ? context.state.value("HOME") : argv[argi];
+    bool missing_oldpwd = false;
     if (dash) {
       if (!context.state.is_set("OLDPWD")) {
         error(context, "cd: OLDPWD not set");
         result.status = 1;
-        destination.clear();
+        missing_oldpwd = true;
       } else {
         destination = context.state.value("OLDPWD");
       }
     }
-    char old[4096];
-    if (dash && destination.empty()) {
+    const std::string previous = logical_directory(context.state);
+    if (missing_oldpwd) {
       // OLDPWD was missing; the error is already reported.
-    } else if (getcwd(old, sizeof(old)) == nullptr || chdir(destination.c_str()) != 0) {
+    } else if (chdir(destination.c_str()) != 0) {
       error(context, std::string("cd: ") + std::strerror(errno));
       result.status = 1;
     } else {
-      char current[4096];
-      if (getcwd(current, sizeof(current)) != nullptr) {
-        context.state.set("OLDPWD", old, context.state.is_exported("OLDPWD"));
+      std::string current;
+      if (physical) {
+        current = physical_directory();
+      } else {
+        std::string combined = destination;
+        if (combined.empty() || combined.front() != '/') {
+          combined = previous + "/" + destination;
+        }
+        current = normalize_logical(combined);
+        // chdir("..") follows the physical parent. Enter the logical path so a
+        // later cd .. stays on the logical directory.
+        if (chdir(current.c_str()) != 0 || !same_directory(current, physical_directory())) {
+          current = physical_directory();
+        }
+      }
+      if (!current.empty()) {
+        context.state.set("OLDPWD", previous, context.state.is_exported("OLDPWD"));
         context.state.set("PWD", current, context.state.is_exported("PWD"));
         context.state.current_directory = current;
         if (dash) write_all(context.output_fd, std::string(current) + "\n");
