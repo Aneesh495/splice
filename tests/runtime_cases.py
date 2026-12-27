@@ -423,6 +423,11 @@ def main() -> int:
             "a successful echo write changed status")
 
     print("runtime cases: 88 passed")
+
+    umask_symbolic = run('umask 027; umask -S')
+    require(umask_symbolic.returncode == 0 and umask_symbolic.stdout == "u=rwx,g=rx,o=\n",
+            "umask -S did not print the symbolic mask")
+
     return 0
 
 
