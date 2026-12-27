@@ -415,7 +415,17 @@ def main() -> int:
     require(write_ok.stdout == "hi\nstatus:0\n",
             "a successful echo write changed status")
 
-    print("runtime cases: 86 passed")
+    
+    bang_test = run('[ ! -f /nope ]; echo st:$?')
+    require(bang_test.returncode == 0 and bang_test.stdout == "st:0\n",
+            "[ ! ... ] was rejected as a pipeline negation")
+    bang_arg = run('echo !')
+    require(bang_arg.returncode == 0 and bang_arg.stdout == "!\n",
+            "! was rejected as a command argument")
+    bang_pipeline = run('! false; echo st:$?')
+    require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
+
+    print("runtime cases: 89 passed")
     return 0
 
 
