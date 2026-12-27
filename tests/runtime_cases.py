@@ -401,7 +401,12 @@ def main() -> int:
     require(break_inside.stdout == "1\ndone\n",
             "break inside a loop stopped working")
 
-    print("runtime cases: 82 passed")
+
+    int64_min = run('echo $(( -9223372036854775808 ))')
+    require(int64_min.returncode == 0 and int64_min.stdout == "-9223372036854775808\n",
+            "arithmetic rejected the minimum signed 64-bit literal")
+
+    print("runtime cases: 83 passed")
     return 0
 
 

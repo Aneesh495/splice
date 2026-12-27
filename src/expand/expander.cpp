@@ -509,6 +509,14 @@ class ArithmeticParser {
         return std::stoll(num_str, nullptr, 8);
       }
       return std::stoll(num_str, nullptr, 10);
+    } catch (const std::out_of_range&) {
+      // 2^63 is outside long long, but bash accepts that decimal and yields
+      // LLONG_MIN, including when a unary minus is applied to it.
+      if (num_str == "9223372036854775808") {
+        return std::numeric_limits<long long>::min();
+      }
+      error_ = true;
+      return 0;
     } catch (...) {
       error_ = true;
       return 0;
