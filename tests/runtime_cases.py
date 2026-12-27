@@ -447,6 +447,15 @@ def main() -> int:
     umask_symbolic = run('umask 027; umask -S')
     require(umask_symbolic.returncode == 0 and umask_symbolic.stdout == "u=rwx,g=rx,o=\n",
             "umask -S did not print the symbolic mask")
+    
+    bang_test = run('[ ! -f /nope ]; echo st:$?')
+    require(bang_test.returncode == 0 and bang_test.stdout == "st:0\n",
+            "[ ! ... ] was rejected as a pipeline negation")
+    bang_arg = run('echo !')
+    require(bang_arg.returncode == 0 and bang_arg.stdout == "!\n",
+            "! was rejected as a command argument")
+    bang_pipeline = run('! false; echo st:$?')
+    require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
 
     print("runtime cases passed")
     return 0
