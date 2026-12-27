@@ -406,7 +406,20 @@ def main() -> int:
     require(int64_min.returncode == 0 and int64_min.stdout == "-9223372036854775808\n",
             "arithmetic rejected the minimum signed 64-bit literal")
 
-    print("runtime cases: 83 passed")
+    write_full = run('echo hi > /dev/full; echo status:$?')
+    require(write_full.stdout == "status:1\n",
+            "echo did not report a failed write to /dev/full")
+    printf_full = run('printf hi > /dev/full; echo status:$?')
+    require(printf_full.stdout == "status:1\n",
+            "printf did not report a failed write to /dev/full")
+    closed_stdout = run('echo hi >&-; echo status:$?')
+    require(closed_stdout.stdout == "status:1\n",
+            "echo did not report a write to a closed stdout")
+    write_ok = run('echo hi; echo status:$?')
+    require(write_ok.stdout == "hi\nstatus:0\n",
+            "a successful echo write changed status")
+
+    print("runtime cases: 87 passed")
     return 0
 
 
