@@ -368,6 +368,13 @@ def main() -> int:
     require(pipeline_export.stdout == "bar\n",
             "export did not reach an external command in a pipeline")
 
+    return_outside = run('return 3; echo after')
+    require(return_outside.stdout == "after\n" and "can only return from a function" in return_outside.stderr,
+            "return outside a function stopped the script")
+    return_inside = run('f() { return 4; }; f; echo $?')
+    require(return_inside.stdout == "4\n",
+            "return inside a function stopped working")
+
     local_outside = run('x=global; local x=local; echo $x')
     require(local_outside.stdout == "global\n"
             and "can only be used in a function" in local_outside.stderr,
@@ -384,7 +391,7 @@ def main() -> int:
     require(missing_command.returncode == 127 and "child launch failed" in missing_command.stderr,
             "a missing command lost its launch failure status")
 
-    print("runtime cases: 77 passed")
+    print("runtime cases: 79 passed")
     return 0
 
 
