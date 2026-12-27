@@ -402,6 +402,13 @@ def main() -> int:
             "break inside a loop stopped working")
 
 
+    cd_dash = run('cd /tmp && cd - && pwd')
+    require(cd_dash.returncode == 0 and cd_dash.stdout.splitlines()[-1] == str(pathlib.Path.cwd()),
+            "cd - did not return to the previous directory")
+    cd_dash_missing = run('unset OLDPWD; cd -; echo st:$?')
+    require(cd_dash_missing.stdout == "st:1\n" and "OLDPWD not set" in cd_dash_missing.stderr,
+            "cd - did not reject a missing OLDPWD")
+
     write_full = run('echo hi > /dev/full; echo status:$?')
     require(write_full.stdout == "status:1\n",
             "echo did not report a failed write to /dev/full")
@@ -415,7 +422,7 @@ def main() -> int:
     require(write_ok.stdout == "hi\nstatus:0\n",
             "a successful echo write changed status")
 
-    print("runtime cases: 86 passed")
+    print("runtime cases: 88 passed")
     return 0
 
 

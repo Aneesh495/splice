@@ -1156,9 +1156,21 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
     if (getcwd(buffer, sizeof(buffer)) == nullptr) result.status = 1;
     else write_all(context.output_fd, std::string(buffer) + "\n");
   } else if (name == "cd") {
-    const std::string destination = argv.size() < 2 ? context.state.value("HOME") : argv[1];
+    const bool dash = argv.size() >= 2 && argv[1] == "-";
+    std::string destination = argv.size() < 2 ? context.state.value("HOME") : argv[1];
+    if (dash) {
+      if (!context.state.is_set("OLDPWD")) {
+        error(context, "cd: OLDPWD not set");
+        result.status = 1;
+        destination.clear();
+      } else {
+        destination = context.state.value("OLDPWD");
+      }
+    }
     char old[4096];
-    if (getcwd(old, sizeof(old)) == nullptr || chdir(destination.c_str()) != 0) {
+    if (dash && destination.empty()) {
+      // OLDPWD was missing; the error is already reported.
+    } else if (getcwd(old, sizeof(old)) == nullptr || chdir(destination.c_str()) != 0) {
       error(context, std::string("cd: ") + std::strerror(errno));
       result.status = 1;
     } else {
@@ -1167,6 +1179,7 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
         context.state.set("OLDPWD", old, context.state.is_exported("OLDPWD"));
         context.state.set("PWD", current, context.state.is_exported("PWD"));
         context.state.current_directory = current;
+        if (dash) write_all(context.output_fd, std::string(current) + "\n");
       }
     }
   } else if (name == "test" || name == "[") {
