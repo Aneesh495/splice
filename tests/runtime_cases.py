@@ -465,10 +465,16 @@ def main() -> int:
 
     print("runtime cases passed")
 
+<<<<<<< HEAD
     printf_plus = run('printf "%+d\n" 3')
     require(printf_plus.stdout == "+3\n", "printf %+d omitted the plus sign")
     printf_alt = run('printf "%#x\n" 255')
     require(printf_alt.stdout == "0xff\n", "printf %#x omitted the 0x prefix")
+=======
+    printf_b_stop = run('printf "%b\\n" "a\\\\cb\\\\nc"')
+    require(printf_b_stop.returncode == 0 and printf_b_stop.stdout == "a",
+            "printf %b did not stop at backslash-c")
+>>>>>>> origin/main
 
     return 0
 
