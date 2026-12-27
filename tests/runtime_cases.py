@@ -368,7 +368,15 @@ def main() -> int:
     require(pipeline_export.stdout == "bar\n",
             "export did not reach an external command in a pipeline")
 
-    print("runtime cases: 73 passed")
+    local_outside = run('x=global; local x=local; echo $x')
+    require(local_outside.stdout == "global\n"
+            and "can only be used in a function" in local_outside.stderr,
+            "local outside a function changed a global variable")
+    local_inside = run('f() { local x=2; echo $x; }; x=1; f; echo $x')
+    require(local_inside.stdout == "2\n1\n",
+            "local inside a function did not stay local")
+
+    print("runtime cases: 75 passed")
     return 0
 
 

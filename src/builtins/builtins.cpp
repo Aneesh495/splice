@@ -1289,6 +1289,11 @@ Result run(const std::vector<std::string>& argv, Context& context) {
   } else if (name == "declare" || name == "typeset") {
     result.status = run_declare(argv, context);
   } else if (name == "local") {
+    if (context.state.function_frames.empty()) {
+      error(context, "local: can only be used in a function");
+      result.status = 1;
+      return result;
+    }
     for (std::size_t i = 1; i < argv.size(); ++i) {
       const std::string& arg = argv[i];
       const std::size_t eq = arg.find('=');
