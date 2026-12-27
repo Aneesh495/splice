@@ -465,12 +465,18 @@ def main() -> int:
 
     print("runtime cases passed")
 
+<<<<<<< HEAD
     printf_bad = run('printf "%d\n" abc; echo st:$?')
     require(printf_bad.stdout.endswith("st:1\n") and "expected numeric value" in printf_bad.stderr,
             "printf %d accepted a non-numeric operand")
     printf_empty = run('printf "%d\n" ""')
     require(printf_empty.returncode == 0 and printf_empty.stdout == "0\n",
             "printf %d rejected an empty operand")
+=======
+    printf_b_stop = run('printf "%b\\n" "a\\\\cb\\\\nc"')
+    require(printf_b_stop.returncode == 0 and printf_b_stop.stdout == "a",
+            "printf %b did not stop at backslash-c")
+>>>>>>> origin/main
 
     return 0
 
