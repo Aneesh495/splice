@@ -145,8 +145,13 @@ bool PlanBuilder::build_simple(const syntax::SimpleCommand& command, PlannedComm
   bool prefix = true;
   for (const auto& word : command.words) {
     const bool assignment_word = prefix && assignment_candidate(word);
-    auto expanded = expander_.word(word, assignment_word ? expand::ExpansionContext::Assignment
-                                                          : expand::ExpansionContext::CommandWord);
+    expand::ExpansionResult expanded;
+    if (assignment_word) {
+      expanded = expander_.word(word, expand::ExpansionContext::Assignment);
+    } else {
+      // Brace expansion runs before the other expansions of a command word.
+      expanded = expander_.words({word}, expand::ExpansionContext::CommandWord);
+    }
     if (!expanded.ok()) return false;
     if (expanded.fields.empty()) continue;
     if (assignment_word && expanded.fields.size() == 1) {
