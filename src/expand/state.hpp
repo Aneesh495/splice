@@ -83,6 +83,7 @@ class ShellState {
   std::vector<int> pipe_status;
 
   int last_status{0};
+  int loop_depth{0};
   long long last_background_pid{0};
   long long shell_pid{0};
   unsigned long command_number{0};

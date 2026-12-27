@@ -391,7 +391,17 @@ def main() -> int:
     require(missing_command.returncode == 127 and "child launch failed" in missing_command.stderr,
             "a missing command lost its launch failure status")
 
-    print("runtime cases: 79 passed")
+    break_outside = run('break; echo after')
+    require(break_outside.stdout == "after\n" and "only meaningful in a loop" in break_outside.stderr,
+            "break outside a loop stopped the script")
+    continue_outside = run('continue; echo after')
+    require(continue_outside.stdout == "after\n" and "only meaningful in a loop" in continue_outside.stderr,
+            "continue outside a loop stopped the script")
+    break_inside = run('for i in 1 2 3; do echo $i; break; done; echo done')
+    require(break_inside.stdout == "1\ndone\n",
+            "break inside a loop stopped working")
+
+    print("runtime cases: 82 passed")
     return 0
 
 

@@ -1323,10 +1323,20 @@ Result run(const std::vector<std::string>& argv, Context& context) {
     }
     result.status = context.state.return_status;
   } else if (name == "break") {
+    if (context.state.loop_depth == 0) {
+      error(context, "break: only meaningful in a loop");
+      result.status = 0;
+      return result;
+    }
     int levels = 1;
     if (argv.size() > 1) number(argv[1], levels);
     context.state.break_levels = levels > 0 ? levels : 1;
   } else if (name == "continue") {
+    if (context.state.loop_depth == 0) {
+      error(context, "continue: only meaningful in a loop");
+      result.status = 0;
+      return result;
+    }
     int levels = 1;
     if (argv.size() > 1) number(argv[1], levels);
     context.state.continue_levels = levels > 0 ? levels : 1;
