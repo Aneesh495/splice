@@ -467,6 +467,10 @@ def main() -> int:
     require(stale_pwd.returncode == 0 and stale_pwd.stdout == "/tmp\n/tmp\n",
             "startup PWD did not follow the process working directory")
 
+    printf_star = run('printf "%*s|%.*s\n" 4 hi 2 abcdef')
+    require(printf_star.returncode == 0 and printf_star.stdout == "  hi|ab\n",
+            "printf rejected a star width or precision")
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')

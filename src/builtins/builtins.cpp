@@ -271,19 +271,37 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
       while (index < format.size() && (format[index] == '-' || format[index] == '+' || format[index] == ' ' || format[index] == '#' || format[index] == '0')) {
         flags.push_back(format[index++]);
       }
-      if (index < format.size() && std::isdigit(static_cast<unsigned char>(format[index]))) {
+      if (index < format.size() && format[index] == '*') {
+        ++index;
+        long long star = 0;
+        if (argument < argv.size()) printf_integer(argv[argument++], star);
+        consumed_argument = true;
+        if (star < 0) {
+          flags.push_back('-');
+          star = -star;
+        }
+        width = static_cast<int>(star);
+      } else if (index < format.size() && std::isdigit(static_cast<unsigned char>(format[index]))) {
         std::size_t w_start = index;
         while (index < format.size() && std::isdigit(static_cast<unsigned char>(format[index]))) ++index;
         number(std::string_view(format).substr(w_start, index - w_start), width);
       }
       if (index < format.size() && format[index] == '.') {
         ++index;
-        std::size_t p_start = index;
-        while (index < format.size() && std::isdigit(static_cast<unsigned char>(format[index]))) ++index;
-        if (index > p_start) {
-          number(std::string_view(format).substr(p_start, index - p_start), precision);
+        if (index < format.size() && format[index] == '*') {
+          ++index;
+          long long star = 0;
+          if (argument < argv.size()) printf_integer(argv[argument++], star);
+          consumed_argument = true;
+          precision = star < 0 ? -1 : static_cast<int>(star);
         } else {
-          precision = 0;
+          std::size_t p_start = index;
+          while (index < format.size() && std::isdigit(static_cast<unsigned char>(format[index]))) ++index;
+          if (index > p_start) {
+            number(std::string_view(format).substr(p_start, index - p_start), precision);
+          } else {
+            precision = 0;
+          }
         }
       }
 
