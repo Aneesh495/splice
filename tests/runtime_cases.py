@@ -463,6 +463,10 @@ def main() -> int:
     bang_pipeline = run('! false; echo st:$?')
     require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
 
+    negative_length = run('x=abcdef; printf "%s\n" "${x:1:-1}" "${x:0:-1}" "${x:2}"')
+    require(negative_length.returncode == 0 and negative_length.stdout == "bcde\nabcde\ncdef\n",
+            "negative substring length was treated as the end of the value")
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
