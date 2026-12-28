@@ -466,6 +466,9 @@ def main() -> int:
     negative_length = run('x=abcdef; printf "%s\n" "${x:1:-1}" "${x:0:-1}" "${x:2}"')
     require(negative_length.returncode == 0 and negative_length.stdout == "bcde\nabcde\ncdef\n",
             "negative substring length was treated as the end of the value")
+    stale_pwd = run('echo "$PWD"; dirs', cwd=pathlib.Path("/tmp"))
+    require(stale_pwd.returncode == 0 and stale_pwd.stdout == "/tmp\n/tmp\n",
+            "startup PWD did not follow the process working directory")
 
     print("runtime cases passed")
 
