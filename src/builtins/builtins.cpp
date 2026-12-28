@@ -240,6 +240,7 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
   if (argv.size() < 2) return 0;
   const std::string format = argv[1];
   std::size_t argument = 2;
+  bool numeric_error = false;
   do {
     std::string output;
     bool consumed_argument = false;
@@ -329,8 +330,7 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
         consumed_argument = true;
         if (invalid_integer) {
           error(context, "printf: expected numeric value");
-          write_all(context.output_fd, output + std::to_string(val));
-          return 1;
+          numeric_error = true;
         }
         std::string val_str = std::to_string(val);
         if (precision == 0 && val == 0) val_str.clear();
@@ -362,7 +362,7 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
         }
         if (invalid_integer) {
           error(context, "printf: expected numeric value");
-          return 1;
+          numeric_error = true;
         }
         consumed_argument = true;
         std::ostringstream ss;
@@ -432,7 +432,7 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
     write_all(context.output_fd, output);
     if (!consumed_argument || argument >= argv.size()) break;
   } while (true);
-  return 0;
+  return numeric_error ? 1 : 0;
 }
 
 int run_export(const std::vector<std::string>& argv, Context& context) {
