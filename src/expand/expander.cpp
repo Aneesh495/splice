@@ -869,6 +869,30 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
         return std::to_string(state_.get_array_element(base, static_cast<std::size_t>(idx)).size());
       }
     }
+    if (target_name.size() == 1 && is_special_parameter(target_name.front()) &&
+        !std::isalpha(static_cast<unsigned char>(target_name.front()))) {
+      bool special_defined = true;
+      std::string special_error;
+      const std::string value = parameter(target_name, special_defined, special_error);
+      if (!special_error.empty()) {
+        error = special_error;
+        return {};
+      }
+      return std::to_string(value.size());
+    }
+    if (!target_name.empty() &&
+        std::all_of(target_name.begin(), target_name.end(), [](char ch) {
+          return std::isdigit(static_cast<unsigned char>(ch)) != 0;
+        })) {
+      bool positional_defined = true;
+      std::string positional_error;
+      const std::string value = parameter(target_name, positional_defined, positional_error);
+      if (!positional_error.empty()) {
+        error = positional_error;
+        return {};
+      }
+      return std::to_string(value.size());
+    }
     const auto* variable = state_.find(target_name);
     return std::to_string(variable == nullptr ? 0 : variable->value.size());
   }

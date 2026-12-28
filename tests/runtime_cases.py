@@ -463,6 +463,10 @@ def main() -> int:
     bang_pipeline = run('! false; echo st:$?')
     require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
 
+    special_length = run('set -- ab cd; printf "%s %s %s\n" "${#1}" "${#@}" "${#?}"')
+    require(special_length.returncode == 0 and special_length.stdout == "2 2 1\n",
+            "length of a positional or special parameter was zero")
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
