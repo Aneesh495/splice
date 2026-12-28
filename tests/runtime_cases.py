@@ -463,6 +463,10 @@ def main() -> int:
     bang_pipeline = run('! false; echo st:$?')
     require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
 
+    stale_pwd = run('echo "$PWD"; dirs', cwd=pathlib.Path("/tmp"))
+    require(stale_pwd.returncode == 0 and stale_pwd.stdout == "/tmp\n/tmp\n",
+            "startup PWD did not follow the process working directory")
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
