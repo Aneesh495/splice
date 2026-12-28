@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <sys/stat.h>
 #include <unistd.h>
 
 extern char** environ;
@@ -10,15 +11,37 @@ extern char** environ;
 namespace splice_shell::expand {
 
 ShellState::ShellState() : shell_pid(static_cast<long long>(getpid())) {
-  if (const char* directory = std::getenv("PWD"); directory != nullptr) {
-    current_directory = directory;
-  }
   for (char** entry = environ; entry != nullptr && *entry != nullptr; ++entry) {
     const std::string_view record(*entry);
     const std::size_t separator = record.find('=');
     if (separator == std::string_view::npos) continue;
     variables_.emplace(std::string(record.substr(0, separator)),
                        Variable{std::string(record.substr(separator + 1)), true, false});
+  }
+  // PWD is only trustworthy when it names the directory the process is in.
+  // An inherited value from another directory, or a missing PWD, must not
+  // make $PWD and dirs disagree with pwd.
+  char cwd[4096];
+  const bool have_cwd = getcwd(cwd, sizeof(cwd)) != nullptr;
+  bool pwd_matches = false;
+  if (have_cwd && is_set("PWD")) {
+    const std::string pwd = value("PWD");
+    if (!pwd.empty() && pwd.front() == '/') {
+      struct stat left {};
+      struct stat right {};
+      if (stat(pwd.c_str(), &left) == 0 && stat(cwd, &right) == 0 &&
+          left.st_dev == right.st_dev && left.st_ino == right.st_ino) {
+        pwd_matches = true;
+        current_directory = pwd;
+      }
+    }
+  }
+  if (have_cwd && !pwd_matches) {
+    current_directory = cwd;
+    const bool exported = !is_set("PWD") || is_exported("PWD");
+    set("PWD", cwd, exported);
+  } else if (is_set("PWD")) {
+    current_directory = value("PWD");
   }
   if (!is_set("IFS")) set("IFS", " \t\n");
 }

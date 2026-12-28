@@ -466,6 +466,9 @@ def main() -> int:
     case_pattern = run('x=abc; printf "%s %s\n" "${x^^a}" "${x^^b}"')
     require(case_pattern.returncode == 0 and case_pattern.stdout == "Abc aBc\n",
             "case conversion ignored the pattern")
+    stale_pwd = run('echo "$PWD"; dirs', cwd=pathlib.Path("/tmp"))
+    require(stale_pwd.returncode == 0 and stale_pwd.stdout == "/tmp\n/tmp\n",
+            "startup PWD did not follow the process working directory")
 
     print("runtime cases passed")
 
