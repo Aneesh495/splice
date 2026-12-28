@@ -806,7 +806,8 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
         const std::size_t colon2 = sub.find(':');
         long long offset = 0;
         long long len = -1;
-        if (colon2 != std::string_view::npos) {
+        const bool length_given = colon2 != std::string_view::npos;
+        if (length_given) {
           evaluate_arithmetic(sub.substr(0, colon2), offset, const_cast<ShellState*>(&state_));
           evaluate_arithmetic(sub.substr(colon2 + 1), len, const_cast<ShellState*>(&state_));
         } else {
@@ -816,7 +817,17 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
         if (offset < 0) offset = cur_len + offset;
         if (offset < 0) offset = 0;
         if (offset > cur_len) return {};
-        if (len < 0) return current.substr(static_cast<std::size_t>(offset));
+        if (!length_given) return current.substr(static_cast<std::size_t>(offset));
+        if (len < 0) {
+          // A negative length is an offset from the end, not "through the end".
+          const long long end = cur_len + len;
+          if (end < 0 || end < offset) {
+            error = "substring expression < 0";
+            return {};
+          }
+          if (end == offset) return {};
+          len = end - offset;
+        }
         return current.substr(static_cast<std::size_t>(offset), static_cast<std::size_t>(len));
       }
     }
@@ -980,7 +991,8 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
         const std::size_t colon2 = sub.find(':');
         long long offset = 0;
         long long len = -1;
-        if (colon2 != std::string_view::npos) {
+        const bool length_given = colon2 != std::string_view::npos;
+        if (length_given) {
           evaluate_arithmetic(sub.substr(0, colon2), offset, const_cast<ShellState*>(&state_));
           evaluate_arithmetic(sub.substr(colon2 + 1), len, const_cast<ShellState*>(&state_));
         } else {
@@ -990,7 +1002,17 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
         if (offset < 0) offset = cur_len + offset;
         if (offset < 0) offset = 0;
         if (offset > cur_len) return {};
-        if (len < 0) return current.substr(static_cast<std::size_t>(offset));
+        if (!length_given) return current.substr(static_cast<std::size_t>(offset));
+        if (len < 0) {
+          // A negative length is an offset from the end, not "through the end".
+          const long long end = cur_len + len;
+          if (end < 0 || end < offset) {
+            error = "substring expression < 0";
+            return {};
+          }
+          if (end == offset) return {};
+          len = end - offset;
+        }
         return current.substr(static_cast<std::size_t>(offset), static_cast<std::size_t>(len));
       }
     }
