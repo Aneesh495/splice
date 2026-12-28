@@ -463,6 +463,13 @@ def main() -> int:
     bang_pipeline = run('! false; echo st:$?')
     require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
 
+    printf_invalid_tail = run('printf "<%d>\n" 12abc; echo st:$?')
+    require(printf_invalid_tail.stdout == "<12>\nst:1\n",
+            "printf dropped the rest of the format after an invalid integer")
+    printf_invalid_hex = run('printf "%x\n" 12abc')
+    require(printf_invalid_hex.returncode == 1 and printf_invalid_hex.stdout == "c\n",
+            "printf %x dropped output after an invalid integer")
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
