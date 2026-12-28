@@ -1042,24 +1042,21 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       return result;
     }
 
-    if (operation_view.starts_with("^^")) {
+    if (operation_view.starts_with("^") || operation_view.starts_with(",")) {
+      const bool upper = operation_view.front() == '^';
+      const bool all = operation_view.size() > 1 && operation_view[1] == operation_view.front();
+      const std::string pattern(operation_view.substr(all ? 2 : 1));
       std::string result = current;
-      for (char& c : result) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-      return result;
-    }
-    if (operation_view.starts_with("^")) {
-      std::string result = current;
-      if (!result.empty()) result.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(result.front())));
-      return result;
-    }
-    if (operation_view.starts_with(",,")) {
-      std::string result = current;
-      for (char& c : result) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-      return result;
-    }
-    if (operation_view.starts_with(",")) {
-      std::string result = current;
-      if (!result.empty()) result.front() = static_cast<char>(std::tolower(static_cast<unsigned char>(result.front())));
+      const std::size_t limit = all ? result.size() : std::min<std::size_t>(result.size(), 1);
+      for (std::size_t i = 0; i < limit; ++i) {
+        const char ch = result[i];
+        if (!pattern.empty()) {
+          const std::string one(1, ch);
+          if (fnmatch(pattern.c_str(), one.c_str(), 0) != 0) continue;
+        }
+        result[i] = static_cast<char>(upper ? std::toupper(static_cast<unsigned char>(ch))
+                                            : std::tolower(static_cast<unsigned char>(ch)));
+      }
       return result;
     }
 

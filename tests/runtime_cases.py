@@ -463,6 +463,10 @@ def main() -> int:
     bang_pipeline = run('! false; echo st:$?')
     require(bang_pipeline.stdout == "st:0\n", "pipeline negation stopped working")
 
+    case_pattern = run('x=abc; printf "%s %s\n" "${x^^a}" "${x^^b}"')
+    require(case_pattern.returncode == 0 and case_pattern.stdout == "Abc aBc\n",
+            "case conversion ignored the pattern")
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
