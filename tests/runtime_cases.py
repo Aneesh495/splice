@@ -466,6 +466,12 @@ def main() -> int:
     case_pattern = run('x=abc; printf "%s %s\n" "${x^^a}" "${x^^b}"')
     require(case_pattern.returncode == 0 and case_pattern.stdout == "Abc aBc\n",
             "case conversion ignored the pattern")
+    printf_invalid_tail = run('printf "<%d>\n" 12abc; echo st:$?')
+    require(printf_invalid_tail.stdout == "<12>\nst:1\n",
+            "printf dropped the rest of the format after an invalid integer")
+    printf_invalid_hex = run('printf "%x\n" 12abc')
+    require(printf_invalid_hex.returncode == 1 and printf_invalid_hex.stdout == "c\n",
+            "printf %x dropped output after an invalid integer")
     negative_length = run('x=abcdef; printf "%s\n" "${x:1:-1}" "${x:0:-1}" "${x:2}"')
     require(negative_length.returncode == 0 and negative_length.stdout == "bcde\nabcde\ncdef\n",
             "negative substring length was treated as the end of the value")
