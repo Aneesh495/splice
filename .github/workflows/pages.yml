@@ -1,0 +1,47 @@
+name: Deploy GitHub Pages
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build and verify public artifact
+        run: |
+          make test
+          mkdir _site
+          mkdir -p /tmp/splice-pages-home
+          env -i PATH=/usr/bin:/bin HOME=/tmp/splice-pages-home ./build/splice --trace /tmp/splice-pages-trace.jsonl -c 'printf "one\ntwo\n" | wc -l'
+          ./build/splice --replay /tmp/splice-pages-trace.jsonl --html _site/index.html
+          cp /tmp/splice-pages-trace.jsonl _site/trace.jsonl
+          test -s _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
