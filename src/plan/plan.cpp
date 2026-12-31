@@ -94,6 +94,7 @@ bool PlanBuilder::build_redirection(const syntax::Redirection& redirection,
     case syntax::RedirectionKind::OutputClobber:
       action.kind = DescriptorActionKind::Open;
       action.flags = O_WRONLY | O_CREAT | O_TRUNC;
+      action.force_clobber = true;
       action.path = value;
       break;
     case syntax::RedirectionKind::OutputAndStderr: {

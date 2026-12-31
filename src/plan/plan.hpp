@@ -19,6 +19,7 @@ struct DescriptorAction {
   std::string path;
   std::string body;
   source::Span span{};
+  bool force_clobber{false};  // Explicit >| overrides the shell's noclobber option.
 };
 
 struct PlannedCommand {
