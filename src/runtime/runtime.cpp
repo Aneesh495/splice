@@ -57,6 +57,30 @@ void close_if_open(int fd) {
   if (fd >= 0) ::close(fd);
 }
 
+// A noclobber open must decide from the descriptor, not a pathname stat.
+int open_noclobber(const std::string& path, int flags) {
+  const int exclusive = ::open(path.c_str(), (flags & ~O_TRUNC) | O_CREAT | O_EXCL, 0666);
+  if (exclusive >= 0 || errno != EEXIST) return exclusive;
+
+  // Opening without create/truncate cannot truncate a regular file, even
+  // if the path changes between the failed creation and this open.
+  const int existing = ::open(path.c_str(), flags & ~(O_CREAT | O_EXCL | O_TRUNC), 0666);
+  if (existing < 0) return -1;
+  struct stat st{};
+  if (fstat(existing, &st) != 0) {
+    const int saved = errno;
+    close_if_open(existing);
+    errno = saved;
+    return -1;
+  }
+  if (S_ISREG(st.st_mode)) {
+    close_if_open(existing);
+    errno = EEXIST;
+    return -1;
+  }
+  return existing;
+}
+
 bool set_cloexec(int fd) {
   const int flags = fcntl(fd, F_GETFD);
   return flags >= 0 && fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0;
@@ -186,9 +210,11 @@ std::vector<std::string> Runtime::environment_for(const plan::PlannedCommand& co
 int Runtime::apply_descriptor_actions(const plan::PlannedCommand& command) {
   for (const auto& action : command.descriptors) {
     if (action.kind == plan::DescriptorActionKind::Open || action.kind == plan::DescriptorActionKind::Append) {
-      int flags = action.flags;
-      if (state_.option(expand::ShellOption::Noclobber) && (flags & O_TRUNC) && !action.force_clobber) flags |= O_EXCL;
-      const int fd = ::open(action.path.c_str(), flags, 0666);
+      const int flags = action.flags;
+      const bool protect = state_.option(expand::ShellOption::Noclobber) &&
+                           (flags & O_TRUNC) && !action.force_clobber;
+      const int fd = protect ? open_noclobber(action.path, flags)
+                             : ::open(action.path.c_str(), flags, 0666);
       if (fd < 0) return -kErrorOpen;
       if (fd != action.fd && dup2(fd, action.fd) < 0) {
         const int saved = errno;
@@ -621,6 +647,12 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
   // for a reader that has not been launched.
   for (const auto& action : command.descriptors) {
     if (action.kind == plan::DescriptorActionKind::HereDocument) return false;
+    // A spawn open action cannot inspect the actual opened object before
+    // deciding whether existing output is permitted. Use the ordered fork path.
+    if ((action.kind == plan::DescriptorActionKind::Open ||
+         action.kind == plan::DescriptorActionKind::Append) &&
+        state_.option(expand::ShellOption::Noclobber) && (action.flags & O_TRUNC) &&
+        !action.force_clobber) return false;
   }
 
   const std::string executable = resolve_executable(command.argv.front());
@@ -652,11 +684,7 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
   bool ok = true;
   for (const auto& action : command.descriptors) {
     if (action.kind == plan::DescriptorActionKind::Open || action.kind == plan::DescriptorActionKind::Append) {
-      int open_flags = action.flags;
-      if (state_.option(expand::ShellOption::Noclobber) && (open_flags & O_TRUNC) && !action.force_clobber) {
-        open_flags |= O_EXCL;
-      }
-      if (posix_spawn_file_actions_addopen(&file_actions, action.fd, action.path.c_str(), open_flags, 0666) != 0) {
+      if (posix_spawn_file_actions_addopen(&file_actions, action.fd, action.path.c_str(), action.flags, 0666) != 0) {
         ok = false;
         break;
       }
