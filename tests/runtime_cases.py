@@ -641,6 +641,36 @@ def main() -> int:
         extension = run('[[ ! -z x ]]; printf "%s\n" "$?"; [[ x != y ]]; printf "%s\n" "$?"')
         require(extension.stdout == "0\n0\n", "conditional negation or inequality changed")
         print("bang boundary: 6 process and 3 syntax oracle controls plus conditional extension")
+
+    # Field splitting must retain per-character quote provenance into globbing.
+    with tempfile.TemporaryDirectory(prefix="splice-quote-glob-") as folder:
+        root = pathlib.Path(folder)
+        for name in ("prefixA", "prefix*", "prefix*x", "prefixBx"):
+            (root / name).touch()
+        (root / "dir*").mkdir()
+        (root / "dir*" / "one").touch()
+        (root / "dirA").mkdir()
+        (root / "dirA" / "two").touch()
+        valid = [
+            r'printf "<%s>\n" prefix"*"',
+            r'printf "<%s>\n" prefix"*"*',
+            r'printf "<%s>\n" "prefix"*',
+            r'printf "<%s>\n" "dir*"/*',
+            r'printf "<%s>\n" "missing*"*',
+            r'x="prefixA prefix"; printf "<%s>\n" $x"*"',
+            r'x="prefixA prefix"; printf "<%s>\n" $x*',
+            r'IFS=; x=prefix; printf "<%s>\n" $x"*"',
+            r'printf "<%s>\n" prefix\**',
+        ]
+        for command in valid:
+            expected = subprocess.run(["/bin/sh", "-c", command], text=True,
+                                      capture_output=True, cwd=root, timeout=3, check=False)
+            observed = run(command, cwd=root)
+            require((observed.returncode, observed.stdout, observed.stderr) ==
+                    (expected.returncode, expected.stdout, expected.stderr),
+                    f"quote/glob boundary differs from POSIX shell: {command!r}: "
+                    f"actual {observed.stdout!r} expected {expected.stdout!r}")
+        print("mixed quote and glob boundary: 9 process oracle controls")
     return 0
 
 

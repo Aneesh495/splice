@@ -14,6 +14,7 @@ enum class ExpansionContext { CommandWord, Assignment, Redirection, HereDocument
 struct Field {
   std::string value;
   bool quoted{false};
+  std::string glob_pattern{}; // quote-aware pattern; value remains the literal field spelling
 };
 
 struct ExpansionResult {
@@ -51,6 +52,7 @@ class Expander {
   [[nodiscard]] std::vector<Field> split_fields(std::string value, bool had_unquoted,
                                                 bool had_quoted,
                                                 const std::string* split_mask = nullptr,
+                                                const std::string* quote_mask = nullptr,
                                                 bool quoted_empty_at_end = false) const;
   [[nodiscard]] std::vector<Field> pathname_expand(std::vector<Field> fields,
                                                     bool had_unquoted) const;
