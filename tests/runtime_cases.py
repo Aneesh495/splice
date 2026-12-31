@@ -575,6 +575,38 @@ def main() -> int:
     require(right.returncode == 0 and right.stdout == "0\n",
             "right pipeline stage inherited the launcher's blocked SIGCHLD")
     print("child signal mask preserved for standalone and both pipeline stages")
+
+    # Braces are reserved in command/list positions, not lexical operators.
+    with tempfile.TemporaryDirectory(prefix="splice-brace-oracle-") as folder:
+        root = pathlib.Path(folder)
+        reference = root / "reference"
+        candidate = root / "candidate"
+        reference.mkdir()
+        candidate.mkdir()
+        valid = [
+            r'printf "<%s>\n" foo} { } foo{ }bar "}" \{',
+            r'{ printf "<%s>\n" } {; }; printf done',
+            r'f() { { printf "<%s>\n" foo} { }; }; }; f',
+            r'for v in { }; do printf "<%s>\n" "$v"; done',
+            r'printf data >}; cat <}; printf other >{; cat <{',
+            r'{ printf "<%s>\n" {1}; }',
+        ]
+        for command in valid:
+            expected = subprocess.run(["/bin/sh", "-c", command], text=True,
+                                      capture_output=True, cwd=reference, timeout=3, check=False)
+            actual = run(command, cwd=candidate)
+            require(expected.returncode == 0 and
+                    (actual.returncode, actual.stdout, actual.stderr) ==
+                    (expected.returncode, expected.stdout, expected.stderr),
+                    f"brace word oracle mismatch: {command!r}: actual {actual}, reference {expected}")
+        for command in ("{ printf x }", "{ (printf x) }", "{ }", "}", "{ printf x; } }"):
+            expected = subprocess.run(["/bin/sh", "-n", "-c", command], text=True,
+                                      capture_output=True, timeout=3, check=False)
+            actual = subprocess.run([str(EXECUTABLE), "-n", "-c", command], text=True,
+                                    capture_output=True, timeout=3, check=False)
+            require((actual.returncode == 0) == (expected.returncode == 0),
+                    f"brace syntax oracle mismatch: {command!r}: actual {actual}, reference {expected}")
+        print("brace word and group boundary: 6 process and 5 syntax oracle controls")
     return 0
 
 

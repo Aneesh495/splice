@@ -12,7 +12,7 @@ bool is_command_terminator(TokenKind kind) {
          kind == TokenKind::Semicolon || kind == TokenKind::Ampersand ||
          kind == TokenKind::Pipe || kind == TokenKind::PipeAnd ||
          kind == TokenKind::AndIf || kind == TokenKind::OrIf ||
-         kind == TokenKind::RightParen || kind == TokenKind::RightBrace ||
+         kind == TokenKind::RightParen ||
          kind == TokenKind::SemiSemi || kind == TokenKind::SemiAnd ||
          kind == TokenKind::SemiSemiAnd || kind == TokenKind::DRightParen ||
          kind == TokenKind::DRightBracket;
@@ -601,6 +601,10 @@ CommandPtr Parser::parse_time() {
 }
 
 CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_brace) {
+  if (is_reserved("}")) {
+    error(current().span, "unexpected closing delimiter", "remove this delimiter or open its group");
+    return nullptr;
+  }
   if (is_reserved("if")) return parse_if();
   if (is_reserved("for")) return parse_for();
   if (is_reserved("while")) return parse_while(false);
@@ -666,15 +670,20 @@ CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_br
     parse_redirection_list(command->redirections);
     return command;
   }
-  if (current().is(TokenKind::LeftBrace)) {
+  if (is_reserved("{")) {
     auto command = std::make_shared<Command>();
     command->kind = CommandKind::Group;
     command->span.begin = current().span.begin;
     ++index_;
     skip_newlines();
     const auto body = parse_list(false, true);
-    if (body != nullptr) command->children.push_back(body);
-    if (!expect(TokenKind::RightBrace, "command group is missing `}`", "close the command group")) return command;
+    if (body != nullptr) {
+      command->children.push_back(body);
+
+    } else if (is_reserved("}")) {
+      error(current().span, "empty command group", "provide a command before the closing brace");
+    }
+    if (!expect_reserved("}", "command group is missing `}`", "close the command group")) return command;
     command->span.end = tokens_[index_ - 1].span.end;
     parse_redirection_list(command->redirections);
     return command;
@@ -730,7 +739,8 @@ CommandPtr Parser::parse_and_or(bool stop_at_right_paren, bool stop_at_right_bra
 
 CommandPtr Parser::parse_list(bool stop_at_right_paren, bool stop_at_right_brace) {
   skip_newlines();
-  if (is_reserved("then") || is_reserved("elif") || is_reserved("else") ||
+  if ((stop_at_right_brace && is_reserved("}")) ||
+      is_reserved("then") || is_reserved("elif") || is_reserved("else") ||
       is_reserved("fi") || is_reserved("do") || is_reserved("done") ||
       is_reserved("esac") || current().is(TokenKind::SemiSemi) ||
       current().is(TokenKind::SemiAnd) || current().is(TokenKind::SemiSemiAnd)) {
@@ -748,7 +758,7 @@ CommandPtr Parser::parse_list(bool stop_at_right_paren, bool stop_at_right_brace
     operators.push_back(separator.text);
     skip_newlines();
     if ((stop_at_right_paren && current().is(TokenKind::RightParen)) ||
-        (stop_at_right_brace && current().is(TokenKind::RightBrace)) ||
+        (stop_at_right_brace && is_reserved("}")) ||
         is_reserved("then") || is_reserved("elif") || is_reserved("else") ||
         is_reserved("fi") || is_reserved("do") || is_reserved("done") ||
         is_reserved("esac") || current().is(TokenKind::SemiSemi) ||
@@ -798,7 +808,7 @@ ParseResult Parser::run() {
       ++index_;
     }
     skip_newlines();
-    if (current().is(TokenKind::RightParen) || current().is(TokenKind::RightBrace)) {
+    if (current().is(TokenKind::RightParen) || is_reserved("}")) {
       error(current().span, "unexpected closing delimiter", "remove this delimiter or open its group");
       ++index_;
     }
