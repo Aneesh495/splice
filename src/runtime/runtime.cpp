@@ -635,7 +635,8 @@ int Runtime::wait_foreground(Job& job) {
 }
 
 bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
-                             int output_fd, int error_fd, pid_t group, pid_t& pid) {
+                             int output_fd, int error_fd, pid_t group, const sigset_t& child_mask,
+                             pid_t& pid) {
   if (command.compound_node) return false;
   if (command.argv.empty()) return false;
   if (state_.aliases.find(command.argv.front()) != state_.aliases.end()) return false;
@@ -667,9 +668,20 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
     return false;
   }
 
-  short flags = POSIX_SPAWN_SETPGROUP;
-  posix_spawnattr_setflags(&attr, flags);
-  posix_spawnattr_setpgroup(&attr, group > 0 ? group : 0);
+  sigset_t defaults{};
+  sigemptyset(&defaults);
+  sigaddset(&defaults, SIGTTOU);
+  sigaddset(&defaults, SIGTTIN);
+  sigaddset(&defaults, SIGTSTP);
+  const short flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
+  if (posix_spawnattr_setflags(&attr, flags) != 0 ||
+      posix_spawnattr_setpgroup(&attr, group > 0 ? group : 0) != 0 ||
+      posix_spawnattr_setsigmask(&attr, &child_mask) != 0 ||
+      posix_spawnattr_setsigdefault(&attr, &defaults) != 0) {
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&file_actions);
+    return false;
+  }
 
   if (input_fd != STDIN_FILENO && input_fd >= 0) {
     posix_spawn_file_actions_adddup2(&file_actions, input_fd, STDIN_FILENO);
@@ -732,10 +744,23 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
 }
 
 int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
+  // Keep child status notifications blocked through registration for both
+  // launch paths, but never pass the temporary parent mask to a child.
+  sigset_t blocked{};
+  sigset_t previous{};
+  sigemptyset(&blocked);
+  sigaddset(&blocked, SIGCHLD);
+  if (sigprocmask(SIG_BLOCK, &blocked, &previous) != 0) {
+    report_error(std::string("sigprocmask: ") + std::strerror(errno));
+    return 125;
+  }
+  const auto unblock_signals = [&]() {
+    sigprocmask(SIG_SETMASK, &previous, nullptr);
+  };
   if (plan.stages.size() == 1) {
     pid_t fast_pid = -1;
     const int child_error = plan.stages.front().merge_stderr ? STDOUT_FILENO : STDERR_FILENO;
-    if (try_fast_spawn(plan.stages.front(), STDIN_FILENO, STDOUT_FILENO, child_error, -1, fast_pid)) {
+    if (try_fast_spawn(plan.stages.front(), STDIN_FILENO, STDOUT_FILENO, child_error, -1, previous, fast_pid)) {
       Job job;
       job.id = next_job_id_++;
       job.background = plan.background;
@@ -745,6 +770,7 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
       register_job(job);
       if (trace_ != nullptr) (void)trace_->record("pipeline-registered", {{"job", std::to_string(job.id)}, {"pgid", std::to_string(fast_pid)}, {"stages", "1"}});
       if (!plan.background && interactive_ && fast_pid > 0) tcsetpgrp(shell_terminal_, fast_pid);
+      unblock_signals();
       if (plan.background) {
         state_.last_background_pid = fast_pid;
         return 0;
@@ -753,14 +779,6 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
       return wait_foreground(stored);
     }
   }
-  sigset_t blocked{};
-  sigset_t previous{};
-  sigemptyset(&blocked);
-  sigaddset(&blocked, SIGCHLD);
-  const bool signals_blocked = sigprocmask(SIG_BLOCK, &blocked, &previous) == 0;
-  const auto unblock_signals = [&]() {
-    if (signals_blocked) sigprocmask(SIG_SETMASK, &previous, nullptr);
-  };
   std::vector<std::array<int, 2>> pipes;
   if (plan.stages.size() > 1) {
     pipes.resize(plan.stages.size() - 1);
@@ -804,7 +822,7 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
     const int child_error = plan.stages[index].merge_stderr ? output : STDERR_FILENO;
 
     pid_t fast_pid = -1;
-    if (try_fast_spawn(plan.stages[index], input, output, child_error, group, fast_pid)) {
+    if (try_fast_spawn(plan.stages[index], input, output, child_error, group, previous, fast_pid)) {
       if (group < 0) group = fast_pid;
       job.processes.push_back(ProcessId{fast_pid});
       if (index == 0) job.process_group = group;
@@ -862,9 +880,9 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
   job.process_group = group;
   register_job(job);
   if (trace_ != nullptr) (void)trace_->record("pipeline-registered", {{"job", std::to_string(job.id)}, {"pgid", std::to_string(group)}, {"stages", std::to_string(job.processes.size())}});
-  unblock_signals();
   Job& stored = jobs_.at(job.id);
   if (!plan.background && interactive_ && group > 0) tcsetpgrp(shell_terminal_, group);
+  unblock_signals();
   if (plan.background) {
     close(error_read);
     state_.last_background_pid = group;
