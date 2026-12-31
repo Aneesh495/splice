@@ -641,7 +641,9 @@ CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_br
     parse_redirection_list(cmd->redirections);
     return cmd;
   }
-  if (current().is(TokenKind::Word) && peek(1).is(TokenKind::LeftParen) && peek(2).is(TokenKind::RightParen)) {
+  // An empty adjacent array initializer is not a function declaration.
+  if (current().is(TokenKind::Word) && !current().word.spelling.ends_with('=') &&
+      peek(1).is(TokenKind::LeftParen) && peek(2).is(TokenKind::RightParen)) {
     const std::size_t start = current().span.begin;
     std::string name = current().word.spelling;
     index_ += 3;
