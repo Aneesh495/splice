@@ -476,6 +476,30 @@ def main() -> int:
     require(stale_pwd.returncode == 0 and stale_pwd.stdout == "/tmp\n/tmp\n",
             "startup PWD did not follow the process working directory")
 
+
+    with tempfile.TemporaryDirectory() as folder:
+        root = pathlib.Path(folder)
+        for command in ('printf "%s" fresh', '/bin/echo fresh'):
+            target = root / "out"
+            target.write_text("original")
+            denied = run(f"set -o noclobber; {command} >out", cwd=root)
+            require(denied.returncode != 0 and target.read_text() == "original",
+                    "noclobber ordinary output overwrote an existing regular file")
+            forced = run(f"set -o noclobber; {command} >|out", cwd=root)
+            expected = "fresh" if command.startswith("printf") else "fresh\n"
+            require(forced.returncode == 0 and target.read_text() == expected,
+                    "explicit >| failed to override noclobber")
+            appended = run('set -o noclobber; printf "%s" tail >>out', cwd=root)
+            require(appended.returncode == 0 and target.read_text() == expected + "tail",
+                    "noclobber interfered with append")
+            copied = run('set -o noclobber; /bin/cat <out', cwd=root)
+            require(copied.returncode == 0 and copied.stdout == expected + "tail",
+                    "noclobber interfered with input")
+            target.unlink()
+            created = run(f"set -o noclobber; {command} >out", cwd=root)
+            require(created.returncode == 0 and target.read_text() == expected,
+                    "noclobber ordinary output failed to create a fresh file")
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')

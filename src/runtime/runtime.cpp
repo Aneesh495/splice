@@ -187,7 +187,7 @@ int Runtime::apply_descriptor_actions(const plan::PlannedCommand& command) {
   for (const auto& action : command.descriptors) {
     if (action.kind == plan::DescriptorActionKind::Open || action.kind == plan::DescriptorActionKind::Append) {
       int flags = action.flags;
-      if (state_.option(expand::ShellOption::Noclobber) && action.kind == plan::DescriptorActionKind::Open) flags |= O_EXCL;
+      if (state_.option(expand::ShellOption::Noclobber) && (flags & O_TRUNC) && !action.force_clobber) flags |= O_EXCL;
       const int fd = ::open(action.path.c_str(), flags, 0666);
       if (fd < 0) return -kErrorOpen;
       if (fd != action.fd && dup2(fd, action.fd) < 0) {
@@ -653,7 +653,7 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
   for (const auto& action : command.descriptors) {
     if (action.kind == plan::DescriptorActionKind::Open || action.kind == plan::DescriptorActionKind::Append) {
       int open_flags = action.flags;
-      if (state_.option(expand::ShellOption::Noclobber) && action.kind == plan::DescriptorActionKind::Open) {
+      if (state_.option(expand::ShellOption::Noclobber) && (open_flags & O_TRUNC) && !action.force_clobber) {
         open_flags |= O_EXCL;
       }
       if (posix_spawn_file_actions_addopen(&file_actions, action.fd, action.path.c_str(), open_flags, 0666) != 0) {
