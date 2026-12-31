@@ -315,7 +315,11 @@ int Runtime::child_setup_and_exec(const plan::PlannedCommand& command,
   }
   for (const auto& [name, value] : command.assignments) setenv(name.c_str(), value.c_str(), 1);
   if (command.compound_node) {
-    const int status = execute_command(command.compound_node);
+    // The child descriptors already include the compound command's explicit
+    // redirections and any trailing implicit |& duplication.
+    auto body = std::make_shared<syntax::Command>(*command.compound_node);
+    body->redirections.clear();
+    const int status = execute_command(body);
     _exit(status);
   }
   if (command.argv.empty()) _exit(0);
@@ -369,24 +373,13 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
       return readonly_assignment_failed();
     }
   }
-  for (const auto& [name, value] : command.assignments) {
-    if (value.starts_with("(") && value.ends_with(")")) {
-      std::string_view inner = std::string_view(value).substr(1, value.size() - 2);
-      std::vector<std::string> elements;
-      std::size_t start = 0;
-      while (start < inner.size()) {
-        while (start < inner.size() && (inner[start] == ' ' || inner[start] == '\t')) ++start;
-        if (start >= inner.size()) break;
-        std::size_t end = start;
-        while (end < inner.size() && inner[end] != ' ' && inner[end] != '\t') ++end;
-        elements.emplace_back(inner.substr(start, end - start));
-        start = end;
-      }
-      state_.set_array(name, std::move(elements));
-    } else {
-      if (!state_.set(name, value)) {
-        return readonly_assignment_failed();
-      }
+  for (std::size_t i = 0; i < command.assignments.size(); ++i) {
+    const auto& [name, value] = command.assignments[i];
+    const auto array = command.array_initializers.find(i);
+    if (array != command.array_initializers.end()) {
+      if (!state_.set_array(name, array->second)) return readonly_assignment_failed();
+    } else if (!state_.set(name, value)) {
+      return readonly_assignment_failed();
     }
   }
   builtins::Context context{state_, STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO, true,
@@ -759,7 +752,7 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
   };
   if (plan.stages.size() == 1) {
     pid_t fast_pid = -1;
-    const int child_error = plan.stages.front().merge_stderr ? STDOUT_FILENO : STDERR_FILENO;
+    const int child_error = STDERR_FILENO;
     if (try_fast_spawn(plan.stages.front(), STDIN_FILENO, STDOUT_FILENO, child_error, -1, previous, fast_pid)) {
       Job job;
       job.id = next_job_id_++;
@@ -819,7 +812,7 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
   for (std::size_t index = 0; index < plan.stages.size(); ++index) {
     const int input = index == 0 ? STDIN_FILENO : pipes[index - 1][0];
     const int output = index + 1 == plan.stages.size() ? STDOUT_FILENO : pipes[index][1];
-    const int child_error = plan.stages[index].merge_stderr ? output : STDERR_FILENO;
+    const int child_error = STDERR_FILENO;
 
     pid_t fast_pid = -1;
     if (try_fast_spawn(plan.stages[index], input, output, child_error, group, previous, fast_pid)) {

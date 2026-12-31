@@ -146,6 +146,21 @@ bool PlanBuilder::build_simple(const syntax::SimpleCommand& command, PlannedComm
   bool prefix = true;
   for (const auto& word : command.words) {
     const bool assignment_word = prefix && assignment_candidate(word);
+    if (word.array_initializer) {
+      if (!assignment_word) return false;
+      const std::string name = word.parts.front().text.substr(0, word.parts.front().text.find('='));
+      auto elements = expander_.words(*word.array_initializer, expand::ExpansionContext::CommandWord);
+      if (!elements.ok()) return false;
+      std::vector<std::string> values;
+      for (const auto& field : elements.fields) values.push_back(field.value);
+      plan.array_initializers.emplace(plan.assignments.size(), values);
+      plan.assignments.emplace_back(name, values.empty() ? std::string{} : values.front());
+      if (elements.saw_command_substitution) {
+        plan.saw_command_substitution = true;
+        plan.command_substitution_status = elements.command_substitution_status;
+      }
+      continue;
+    }
     expand::ExpansionResult expanded;
     if (assignment_word) {
       expanded = expander_.word(word, expand::ExpansionContext::Assignment);
@@ -170,6 +185,8 @@ bool PlanBuilder::build_simple(const syntax::SimpleCommand& command, PlannedComm
     prefix = false;
     for (const auto& field : expanded.fields) plan.argv.push_back(field.value);
   }
+  // Compound array assignment is currently supported as an assignment-only command.
+  if (!plan.array_initializers.empty() && !plan.argv.empty()) return false;
   for (const auto& redirection : command.redirections) {
     if (!build_redirection(redirection, plan)) return false;
   }
@@ -199,7 +216,12 @@ bool PlanBuilder::build_command(const syntax::CommandPtr& command, ExecutionPlan
       for (std::size_t index = 0; index < command->children.size(); ++index) {
         if (!build_command(command->children[index], plan)) return false;
         if (index < command->operators.size() && command->operators[index] == "|&" && !plan.stages.empty()) {
-          plan.stages.back().merge_stderr = true;
+          // Bash performs the implicit 2>&1 after explicit redirections.
+          DescriptorAction merge;
+          merge.kind = DescriptorActionKind::Duplicate;
+          merge.fd = 2;
+          merge.target_fd = 1;
+          plan.stages.back().descriptors.push_back(std::move(merge));
         }
       }
       // Building child stages updates the shared plan; the outer pipeline

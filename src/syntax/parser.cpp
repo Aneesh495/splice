@@ -88,24 +88,36 @@ CommandPtr Parser::parse_simple() {
       ++index_;
       continue;
     }
-    if (saw_word && command->simple.words.back().spelling.ends_with('=') && current().is(TokenKind::LeftParen)) {
+    if (saw_word && command->simple.words.back().spelling.ends_with('=') &&
+        current().is(TokenKind::LeftParen) &&
+        command->simple.words.back().span.end == current().span.begin) {
       Word& assign_word = command->simple.words.back();
+      assign_word.array_initializer.emplace();
       assign_word.spelling += "(";
       ++index_;
       while (!current().is(TokenKind::RightParen) && !current().is(TokenKind::End)) {
-        if (current().is(TokenKind::Word)) {
-          if (!assign_word.spelling.ends_with('(')) assign_word.spelling += " ";
-          assign_word.spelling += current().word.spelling;
-          for (const auto& p : current().word.parts) assign_word.parts.push_back(p);
+        if (current().is(TokenKind::Newline)) {
+          ++index_;
+          continue;
         }
+        if (!current().is(TokenKind::Word)) {
+          error(current().span, "invalid array initializer element", "use shell words inside the array");
+          return nullptr;
+        }
+        if (!assign_word.array_initializer->empty()) assign_word.spelling += " ";
+        assign_word.spelling += current().word.spelling;
+        assign_word.array_initializer->push_back(current().word);
         ++index_;
       }
-      if (current().is(TokenKind::RightParen)) {
-        assign_word.spelling += ")";
-        assign_word.span.end = current().span.end;
-        command->span.end = current().span.end;
-        ++index_;
+      if (!current().is(TokenKind::RightParen)) {
+        incomplete_ = true;
+        error(current().span, "unterminated array initializer", "close the array with `)`");
+        return nullptr;
       }
+      assign_word.spelling += ")";
+      assign_word.span.end = current().span.end;
+      command->span.end = current().span.end;
+      ++index_;
       continue;
     }
     if (current().is(TokenKind::IoNumber) || is_redirection(current().kind)) {
@@ -629,7 +641,9 @@ CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_br
     parse_redirection_list(cmd->redirections);
     return cmd;
   }
-  if (current().is(TokenKind::Word) && peek(1).is(TokenKind::LeftParen) && peek(2).is(TokenKind::RightParen)) {
+  // An empty adjacent array initializer is not a function declaration.
+  if (current().is(TokenKind::Word) && !current().word.spelling.ends_with('=') &&
+      peek(1).is(TokenKind::LeftParen) && peek(2).is(TokenKind::RightParen)) {
     const std::size_t start = current().span.begin;
     std::string name = current().word.spelling;
     index_ += 3;

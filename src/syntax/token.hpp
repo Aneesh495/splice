@@ -2,6 +2,7 @@
 
 #include "source/source.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -63,6 +64,8 @@ struct Word {
   source::Span span{};
   std::string spelling;
   std::vector<WordPart> parts;
+  // A compound assignment keeps each element as its own lexical word.
+  std::optional<std::vector<Word>> array_initializer;
 
   [[nodiscard]] bool empty() const noexcept { return parts.empty() && spelling.empty(); }
 };
