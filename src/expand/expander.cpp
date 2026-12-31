@@ -1308,8 +1308,12 @@ std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
                                           bool quoted_empty_at_end) const {
   if (!had_unquoted) return {Field{std::move(value), had_quoted}};
   const bool masked = split_mask != nullptr && split_mask->size() == value.size();
-  const std::string ifs = state_.value("IFS");
-  if (ifs.empty()) return {Field{std::move(value), had_quoted}};
+  // The default applies to an unset variable, not an explicitly empty one.
+  const std::string ifs = state_.is_set("IFS") ? state_.value("IFS") : " \t\n";
+  if (ifs.empty()) {
+    if (value.empty() && !had_quoted) return {};
+    return {Field{std::move(value), had_quoted}};
+  }
   // POSIX field splitting:
   // - IFS whitespace (space, tab, newline) at the beginning or end is ignored,
   //   and a run of it only delimits fields.
