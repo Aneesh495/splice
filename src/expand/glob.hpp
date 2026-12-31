@@ -21,6 +21,7 @@ struct GlobResult {
   std::vector<std::string> matches;
   bool error{false};
   std::string error_message;
+  bool matched{false}; // true only for actual filesystem matches
 };
 
 class PathGlobber {
