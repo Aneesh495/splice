@@ -9,7 +9,7 @@ namespace {
 bool is_operator_start(char value, char next = '\0') {
   if (value == '[' && next == '[') return true;
   if (value == ']' && next == ']') return true;
-  if (value == '{' || value == '}' || value == '!') {
+  if (value == '!') {
     return next == '\0' || next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == ';';
   }
   return value == ';' || value == '&' || value == '|' || value == '<' ||
@@ -245,7 +245,6 @@ bool Lexer::scan_word(LexResult& result) {
   Word word;
   word.span.begin = start;
   std::string literal;
-  int brace_depth = 0;
   auto flush_literal = [&]() {
     if (!literal.empty()) {
       word.parts.push_back(WordPart{WordPartKind::Literal,
@@ -257,16 +256,6 @@ bool Lexer::scan_word(LexResult& result) {
 
   while (!at_end()) {
     const char value = peek();
-    if (value == '{') {
-      ++brace_depth;
-      literal.push_back(take());
-      continue;
-    }
-    if (value == '}' && brace_depth > 0) {
-      --brace_depth;
-      literal.push_back(take());
-      continue;
-    }
     if (value == '(' && !literal.empty() &&
         (literal.back() == '@' || literal.back() == '!' || literal.back() == '+' ||
          literal.back() == '?' || literal.back() == '*')) {
@@ -505,9 +494,7 @@ bool Lexer::scan_operator(LexResult& result) {
       kind = TokenKind::DRightParen;
       width = 2;
     }
-  } else if (first == '{') kind = TokenKind::LeftBrace;
-  else if (first == '}') kind = TokenKind::RightBrace;
-  else if (first == '!') kind = TokenKind::Bang;
+  } else if (first == '!') kind = TokenKind::Bang;
   else if (first == '[' && peek(1) == '[') {
     kind = TokenKind::DLeftBracket;
     width = 2;
