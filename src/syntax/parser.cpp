@@ -679,17 +679,7 @@ CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_br
     const auto body = parse_list(false, true);
     if (body != nullptr) {
       command->children.push_back(body);
-      // The reserved closing word must follow a completed list.
-      // A simple command consumes an unseparated brace as an argument;
-      // a compound command can leave it pending, so enforce the separator.
-      if (is_reserved("}") && index_ > 0) {
-        const auto previous = tokens_[index_ - 1].kind;
-        if (previous != TokenKind::Semicolon && previous != TokenKind::Newline &&
-            previous != TokenKind::Ampersand) {
-          error(current().span, "command group requires a list separator before `}`",
-                "add a semicolon or newline before the closing brace");
-        }
-      }
+
     } else if (is_reserved("}")) {
       error(current().span, "empty command group", "provide a command before the closing brace");
     }
