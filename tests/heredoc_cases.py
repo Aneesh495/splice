@@ -16,8 +16,8 @@ for command in ("/bin/cat", "/bin/cat | /bin/cat"):
     try:
         run = subprocess.run([str(executable), "-c", script], text=True,
                              capture_output=True, timeout=8, check=False)
-    except subprocess.TimeoutExpired as error:
-        raise AssertionError(f"large heredoc blocked: {command}") from error
+    except subprocess.TimeoutExpired:
+        raise AssertionError(f"large heredoc blocked: {command}") from None
     assert run.returncode == 0, (command, run.returncode, run.stderr)
     assert run.stdout == body, (command, len(run.stdout), len(body))
     assert not run.stderr, run.stderr
