@@ -545,6 +545,21 @@ def main() -> int:
     require(printf_b_stop.returncode == 0 and printf_b_stop.stdout == "a",
             "printf %b did not stop at backslash-c")
 
+    # The launcher may temporarily block SIGCHLD in the parent. An exec'ed
+    # program must receive the original mask, including every pipeline stage.
+    import shlex
+    probe = shlex.quote("import signal; print(int(signal.SIGCHLD in signal.pthread_sigmask(signal.SIG_BLOCK, [])))")
+    external = shlex.quote(sys.executable) + " -c " + probe
+    plain = run(external)
+    piped = run(external + " | /bin/cat")
+    right = run("/bin/true | " + external)
+    require(plain.returncode == 0 and plain.stdout == "0\n",
+            "standalone spawn changed the original SIGCHLD mask")
+    require(piped.returncode == 0 and piped.stdout == "0\n",
+            "fast pipeline spawn inherited the launcher's blocked SIGCHLD")
+    require(right.returncode == 0 and right.stdout == "0\n",
+            "right pipeline stage inherited the launcher's blocked SIGCHLD")
+    print("child signal mask preserved for standalone and both pipeline stages")
     return 0
 
 
