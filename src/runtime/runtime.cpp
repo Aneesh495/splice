@@ -216,11 +216,14 @@ int Runtime::apply_descriptor_actions(const plan::PlannedCommand& command) {
         }
         offset += static_cast<std::size_t>(written);
       }
-      if (lseek(body_fd, 0, SEEK_SET) < 0 || dup2(body_fd, action.fd) < 0) {
+      if (lseek(body_fd, 0, SEEK_SET) < 0 ||
+          (body_fd != action.fd && dup2(body_fd, action.fd) < 0)) {
+        const int saved = errno;
         close(body_fd);
+        errno = saved;
         return -kErrorDup;
       }
-      close(body_fd);
+      if (body_fd != action.fd) close(body_fd);
     }
   }
   return 0;
@@ -613,6 +616,13 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
   if (builtins::is_builtin(command.argv.front())) return false;
   if (state_.functions.find(command.argv.front()) != state_.functions.end()) return false;
 
+  // A here-document may exceed any pipe capacity. The fork path uses an
+  // unlinked seekable file and preserves redirection order without waiting
+  // for a reader that has not been launched.
+  for (const auto& action : command.descriptors) {
+    if (action.kind == plan::DescriptorActionKind::HereDocument) return false;
+  }
+
   const std::string executable = resolve_executable(command.argv.front());
   if (executable.empty()) return false;
 
@@ -639,7 +649,6 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
     posix_spawn_file_actions_adddup2(&file_actions, error_fd, STDERR_FILENO);
   }
 
-  std::vector<int> pipe_heredocs_to_close;
   bool ok = true;
   for (const auto& action : command.descriptors) {
     if (action.kind == plan::DescriptorActionKind::Open || action.kind == plan::DescriptorActionKind::Append) {
@@ -661,24 +670,10 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
         ok = false;
         break;
       }
-    } else if (action.kind == plan::DescriptorActionKind::HereDocument) {
-      int hpipe[2];
-      if (pipe(hpipe) != 0) { ok = false; break; }
-      std::size_t offset = 0;
-      while (offset < action.body.size()) {
-        const ssize_t w = write(hpipe[1], action.body.data() + offset, action.body.size() - offset);
-        if (w <= 0) break;
-        offset += static_cast<std::size_t>(w);
-      }
-      close(hpipe[1]);
-      posix_spawn_file_actions_adddup2(&file_actions, hpipe[0], action.fd);
-      posix_spawn_file_actions_addclose(&file_actions, hpipe[0]);
-      pipe_heredocs_to_close.push_back(hpipe[0]);
     }
   }
 
   if (!ok) {
-    for (int pfd : pipe_heredocs_to_close) close(pfd);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&file_actions);
     return false;
@@ -700,7 +695,6 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
 
   pid_t spawned_pid = -1;
   int err = posix_spawn(&spawned_pid, executable.c_str(), &file_actions, &attr, argv.data(), envp_ptr);
-  for (int pfd : pipe_heredocs_to_close) close(pfd);
   posix_spawnattr_destroy(&attr);
   posix_spawn_file_actions_destroy(&file_actions);
 
