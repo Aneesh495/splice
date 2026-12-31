@@ -141,8 +141,7 @@ std::string ShellState::get_array_element(std::string_view name, std::size_t ind
 }
 
 bool ShellState::set_array(std::string name, std::vector<std::string> values) {
-  if (!values.empty()) set(name, values.front());
-  else set(name, "");
+  if (!set(name, values.empty() ? std::string{} : values.front())) return false;
   arrays[std::move(name)] = std::move(values);
   return true;
 }

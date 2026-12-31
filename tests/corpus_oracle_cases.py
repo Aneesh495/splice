@@ -14,8 +14,8 @@ import corpus_generator as corpus
 
 
 class CorpusOracleTest(unittest.TestCase):
-    def evaluate(self, observed, expected):
-        cases = [{"group": "F01", "name": "fixture", "script": "ignored"}]
+    def evaluate(self, observed, expected, declared=0):
+        cases = [{"group": "F01", "name": "fixture", "script": "ignored", "expected_status": declared}]
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "result.json"
             target = str(Path(directory) / "fixture-shell")
@@ -36,6 +36,14 @@ class CorpusOracleTest(unittest.TestCase):
 
     def test_zero_exit_wrong_stderr_fails(self):
         status, case = self.evaluate((0, "right\n", "unexpected\n"), (0, "right\n", ""))
+        self.assertNotEqual(status, 0)
+        self.assertFalse(case["passed"])
+
+    def test_explicit_nonzero_requires_declared_status(self):
+        status, case = self.evaluate((1, "", "err"), (1, "", "err"), 1)
+        self.assertEqual(status, 0)
+        self.assertTrue(case["passed"])
+        status, case = self.evaluate((1, "", "err"), (1, "", "err"))
         self.assertNotEqual(status, 0)
         self.assertFalse(case["passed"])
 
