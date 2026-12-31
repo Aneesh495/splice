@@ -88,18 +88,6 @@ CommandPtr Parser::parse_simple() {
       ++index_;
       continue;
     }
-    // `!` negates a pipeline only at the start of a command. As an argument,
-    // including `[ ! ... ]` and `test ! ...`, it is an ordinary word.
-    if (saw_word && current().is(TokenKind::Bang)) {
-      Word bang;
-      bang.span = current().span;
-      bang.spelling = "!";
-      bang.parts.push_back(WordPart{WordPartKind::Literal, current().span, "!"});
-      command->simple.words.push_back(std::move(bang));
-      command->span.end = current().span.end;
-      ++index_;
-      continue;
-    }
     if (saw_word && command->simple.words.back().spelling.ends_with('=') && current().is(TokenKind::LeftParen)) {
       Word& assign_word = command->simple.words.back();
       assign_word.spelling += "(";
@@ -481,7 +469,10 @@ CommandPtr Parser::parse_cond_expr() {
         if (c_idx < cond_tokens.size() && cond_tokens[c_idx].is(TokenKind::RightParen)) ++c_idx;
         return node;
       }
-      if (cond_tokens[c_idx].is(TokenKind::Bang)) {
+      if (cond_tokens[c_idx].is(TokenKind::Word) &&
+          cond_tokens[c_idx].word.spelling == "!" &&
+          cond_tokens[c_idx].word.parts.size() == 1 &&
+          cond_tokens[c_idx].word.parts.front().kind == WordPartKind::Literal) {
         ++c_idx;
         auto child = parse_primary_fn();
         auto node = std::make_shared<CondNode>();
@@ -688,8 +679,7 @@ CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_br
     parse_redirection_list(command->redirections);
     return command;
   }
-  if (current().is(TokenKind::Bang)) {
-    ++index_;
+  if (accept_reserved("!")) {
     auto command = parse_pipeline(stop_at_right_paren, stop_at_right_brace);
     if (command != nullptr) command->negated = !command->negated;
     return command;

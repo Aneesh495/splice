@@ -202,6 +202,9 @@ bool PlanBuilder::build_command(const syntax::CommandPtr& command, ExecutionPlan
           plan.stages.back().merge_stderr = true;
         }
       }
+      // Building child stages updates the shared plan; the outer pipeline
+      // owns the final status negation, not its last simple command.
+      plan.negated = command->negated;
       return true;
     case syntax::CommandKind::Background:
       plan.background = true;

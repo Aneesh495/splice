@@ -607,6 +607,40 @@ def main() -> int:
             require((actual.returncode == 0) == (expected.returncode == 0),
                     f"brace syntax oracle mismatch: {command!r}: actual {actual}, reference {expected}")
         print("brace word and group boundary: 6 process and 5 syntax oracle controls")
+
+    # A bang is a reserved word at a command boundary, not a lexical separator.
+    with tempfile.TemporaryDirectory(prefix="splice-bang-oracle-") as folder:
+        root = pathlib.Path(folder)
+        reference = root / "reference"
+        candidate = root / "candidate"
+        reference.mkdir()
+        candidate.mkdir()
+        valid = [
+            r'printf "<%s>\n" foo! !bar "!" \! "$HOME"!',
+            r'for v in ! x! !x; do printf "<%s>\n" "$v"; done',
+            r'printf data >!; cat <!; printf "<%s>\n" later!',
+            r'printf data >foo!; cat <foo!',
+            r'! false | true; printf "%s\n" "$?"; ! true | false; printf "%s\n" "$?"',
+            r'[ ! -f ./missing ]; printf "%s\n" "$?"',
+        ]
+        for command in valid:
+            expected = subprocess.run(["/bin/sh", "-c", command], text=True,
+                                      capture_output=True, cwd=reference, timeout=3, check=False)
+            actual = run(command, cwd=candidate)
+            require(expected.returncode == 0 and
+                    (actual.returncode, actual.stdout, actual.stderr) ==
+                    (expected.returncode, expected.stdout, expected.stderr),
+                    f"bang word oracle mismatch: {command!r}: actual {actual}, reference {expected}")
+        for command in ("!", "! ;", "! | true"):
+            expected = subprocess.run(["/bin/sh", "-n", "-c", command], text=True,
+                                      capture_output=True, timeout=3, check=False)
+            actual = subprocess.run([str(EXECUTABLE), "-n", "-c", command], text=True,
+                                    capture_output=True, timeout=3, check=False)
+            require((actual.returncode == 0) == (expected.returncode == 0),
+                    f"bang syntax oracle mismatch: {command!r}: actual {actual}, reference {expected}")
+        extension = run('[[ ! -z x ]]; printf "%s\n" "$?"; [[ x != y ]]; printf "%s\n" "$?"')
+        require(extension.stdout == "0\n0\n", "conditional negation or inequality changed")
+        print("bang boundary: 6 process and 3 syntax oracle controls plus conditional extension")
     return 0
 
 
