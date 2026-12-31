@@ -500,6 +500,35 @@ def main() -> int:
             require(created.returncode == 0 and target.read_text() == expected,
                     "noclobber ordinary output failed to create a fresh file")
 
+            # Existing nonregular files are not clobbered by writing to them.
+            null = run(f"set -o noclobber; {command} >/dev/null", cwd=root)
+            require(null.returncode == 0, "noclobber rejected an existing character device")
+            link = root / "redirect-link"
+            link.symlink_to(target)
+            denied_link = run(f"set -o noclobber; {command} >redirect-link", cwd=root)
+            require(denied_link.returncode != 0 and target.read_text() == expected,
+                    "noclobber followed a link and modified a regular file")
+            link.unlink()
+            link.symlink_to("/dev/null")
+            device_link = run(f"set -o noclobber; {command} >redirect-link", cwd=root)
+            require(device_link.returncode == 0, "noclobber rejected a link to a nonregular file")
+            link.unlink()
+
+            fifo = root / "output-fifo"
+            os.mkfifo(fifo)
+            reader = subprocess.Popen(["/bin/cat", str(fifo)], stdout=subprocess.PIPE, text=True)
+            try:
+                writer = subprocess.run([str(EXECUTABLE), "-c", f"set -o noclobber; {command} >output-fifo"],
+                                        cwd=root, text=True, capture_output=True, timeout=3, check=False)
+                require(writer.returncode == 0, "noclobber rejected an existing FIFO")
+                result, _ = reader.communicate(timeout=3)
+                require(result == expected and reader.returncode == 0, "FIFO output was not preserved")
+            finally:
+                if reader.poll() is None:
+                    reader.kill()
+                    reader.communicate()
+                fifo.unlink()
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
