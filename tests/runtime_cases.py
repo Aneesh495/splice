@@ -174,6 +174,21 @@ def main() -> int:
     require(ifs_split.stdout == "[a][b]\n[a][][b]\n[a][][b]\n[c][]\n",
             "IFS field splitting produced empty or extra fields")
 
+    # An unset IFS selects default whitespace; a set empty IFS disables
+    # delimiter splitting but does not keep an implicit null argument.
+    ifs_controls = [
+        'unset IFS; x=" a  b "; set -- $x; printf "%s|%s|%s\\n" "$#" "$1" "$2"',
+        'IFS=; x=" a  b "; set -- $x; printf "%s|%s\\n" "$#" "$1"',
+        'unset IFS; x="a:b"; set -- $x; printf "%s|%s\\n" "$#" "$1"',
+        'IFS=; x=; set -- $x; printf "%s\\n" "$#"; set -- "$x"; printf "%s\\n" "$#"',
+    ]
+    for script in ifs_controls:
+        reference = subprocess.run(["/bin/sh", "-c", script], text=True, capture_output=True, check=False)
+        observed = run(script)
+        require((observed.returncode, observed.stdout, observed.stderr) ==
+                (reference.returncode, reference.stdout, reference.stderr),
+                f"IFS control differs from POSIX shell: {script}: {observed.stdout!r} versus {reference.stdout!r}")
+
     arithmetic_dollar = run('n=4; echo $(( $n + 1 )); set -- a b; echo $(( $# )); '
                             'false; echo $(( $? )); n=4; echo $(( ${n} + 1 )); echo $(( $(echo 6) + 1 ))')
     require(arithmetic_dollar.returncode == 0 and arithmetic_dollar.stdout == "5\n2\n1\n5\n7\n",
