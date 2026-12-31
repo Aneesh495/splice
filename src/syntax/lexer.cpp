@@ -9,9 +9,6 @@ namespace {
 bool is_operator_start(char value, char next = '\0') {
   if (value == '[' && next == '[') return true;
   if (value == ']' && next == ']') return true;
-  if (value == '!') {
-    return next == '\0' || next == ' ' || next == '\t' || next == '\r' || next == '\n' || next == ';';
-  }
   return value == ';' || value == '&' || value == '|' || value == '<' ||
          value == '>' || value == '(' || value == ')';
 }
@@ -494,8 +491,7 @@ bool Lexer::scan_operator(LexResult& result) {
       kind = TokenKind::DRightParen;
       width = 2;
     }
-  } else if (first == '!') kind = TokenKind::Bang;
-  else if (first == '[' && peek(1) == '[') {
+  } else if (first == '[' && peek(1) == '[') {
     kind = TokenKind::DLeftBracket;
     width = 2;
   } else if (first == ']' && peek(1) == ']') {
