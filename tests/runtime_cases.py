@@ -74,8 +74,11 @@ def main() -> int:
     heredoc = run("cat <<EOF\nhello\nEOF\n")
     require(heredoc.returncode == 0 and heredoc.stdout == "hello\n", "here-document collection failed")
 
-    combined = run('printf err >&2 |& tr a-z A-Z')
+    combined = run("sh -c 'printf err >&2' |& tr a-z A-Z")
     require(combined.returncode == 0 and combined.stdout == "ERR" and combined.stderr == "", "|& stderr merge failed")
+    ordered = run('printf err >&2 |& tr a-z A-Z')
+    require(ordered.returncode == 0 and ordered.stdout == "" and ordered.stderr == "err",
+            "|& must duplicate stderr after explicit stdout redirection")
 
     reap_order = run("/bin/sh -c 'sleep 0.05; exit 7' | /bin/sh -c 'exit 3'")
     require(reap_order.returncode == 3, "pipeline status depended on reap order")
