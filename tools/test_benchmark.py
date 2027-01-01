@@ -54,7 +54,8 @@ class BenchmarkTests(unittest.TestCase):
         summary = benchmark.summarize("fixture-shell", samples)
         self.assertEqual(summary["sample_count"], 4)
         self.assertEqual(summary["median_ms"], 3)
-        self.assertEqual(summary["p95_ms"], 9)
+        self.assertIsNone(summary["p95_ms"])
+        self.assertEqual(max(samples), 9)
 
     def test_tail_quantiles_require_observed_tail_support(self):
         small = benchmark.summarize("fixture", list(range(1, 11)))
@@ -79,6 +80,18 @@ class BenchmarkTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(json.dumps(report))
             self.assertEqual(verify.measured_actual("performance-targets", root, {}), 0)
+
+    def test_raw_sample_thresholds_cannot_be_forged_by_summary(self):
+        row = {"id": "fixture", "raw_splice_ms": [1.0] * 200,
+               "raw_bash_ms": [4.0] * 200, "splice": {"p95_ms": 99.0}}
+        data = {"schema": 2, "repetitions": 200, "workload_count": 1, "workloads": [row]}
+        self.assertTrue(benchmark.sample_matches_thresholds(data))
+        self.assertEqual(benchmark.loaded_performance_actual(data), 0)
+        row["raw_splice_ms"] = [1.0] * 180 + [20.0] * 20
+        row["splice"]["p95_ms"] = 1.0
+        self.assertFalse(benchmark.sample_matches_thresholds(data))
+        row["raw_splice_ms"] = [1.0] * 199
+        self.assertFalse(benchmark.sample_matches_thresholds(data))
 
 
 if __name__ == "__main__":

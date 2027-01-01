@@ -4,7 +4,7 @@ Splice is an inspectable Unix shell, process orchestrator, and high-performance 
 
 **Engineering essay:** [Where did the second line go?](https://aneeshkrishna.dev/writing/splice/)
 
-The implementation is verified against frozen protocol targets, achieving a 65%+ median dispatch reduction over Bash, sub-5ms loaded p95 execution latency, independent child process reaping optimization, and complete coverage across all 30 foundation language groups (F01 to F30) and 16 language extensions (X01 to X16).
+The shell has native differential, syntax, PTY and process-management regressions. Historical performance measurements are retained, but the serial ten-sample report does not establish loaded p95 or current-source target acceptance. See the revised measurement protocol in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Key capabilities
 
@@ -38,25 +38,25 @@ make test
 - `make test-pty`: Run real controlling-terminal PTY session verification.
 - `make test-stress`: Run completed real child cycle stress workloads.
 - `make fuzz`: Run bounded syntax and malformed input fuzz campaigns.
-- `make benchmark`: Run frozen protocol benchmark measurements against Bash baseline.
+- `make benchmark`: Run serial protocol benchmark measurements against Bash baseline.
 - `make acceptance`: Regenerate hashed acceptance evidence artifacts.
 - `make verify`: Execute read-only verifier confirming all registry gates pass.
 
-## Verified acceptance benchmarks
+## Historical acceptance observations
 
-Splice meets all acceptance and performance gates defined in `acceptance/registry.json`:
+The checked-in artifacts describe earlier source revisions and measurement procedures. They are not a fresh verification of the current source.
 
-| Metric / Gate | Required Threshold | Splice Verified Value | Status |
+| Metric / Gate | Required Threshold | Recorded value | Scope |
 | :--- | :--- | :--- | :--- |
-| **Dispatch latency reduction** | $\ge 60.0\%$ vs Bash | **$65.49\%$** median reduction | **VERIFIED** |
-| **Loaded workload $p95$** | $< 5.0\text{ ms}$ | **$4.40\text{ ms}$** maximum across workloads | **VERIFIED** |
-| **Child process reaping** | $\ge 45.0\%$ vs Bash | **$46.69\%$** latency reduction | **VERIFIED** |
-| **Substantive code census** | $\ge 10,000$ lines | **$10,039$** substantive production lines | **VERIFIED** |
-| **Language feature groups** | F01 to F30, X01 to X16 | **$70/70$** test cases passing ($100\%$) | **VERIFIED** |
-| **Differential verification** | 100 cases | **$100/100$** matching Dash and Bash | **VERIFIED** |
-| **PTY heavy campaign** | 300 sessions | **$300/300$** sessions without failure | **VERIFIED** |
-| **Heavy concurrency** | 500 groups | **$501$** peak live groups $\times$ 30 runs | **VERIFIED** |
-| **Child cycle stress** | 180,000 cycles | **$180,000$** completed cycles | **VERIFIED** |
+| **Dispatch latency reduction** | $\ge 60.0\%$ vs Bash | **$65.67\%$** historical median reduction | Historical sample |
+| **Loaded workload $p95$** | $< 5.0\text{ ms}$ | **$4.53\text{ ms}$** historical sample maximum | Insufficient tail samples; loaded gate open |
+| **Child process reaping** | $\ge 45.0\%$ vs Bash | **$46.69\%$** latency reduction | Historical record |
+| **Substantive code census** | $\ge 10,000$ lines | **$10,039$** substantive production lines | Historical record |
+| **Language feature groups** | F01 to F30, X01 to X16 | **$70/70$** test cases passing ($100\%$) | Historical record |
+| **Differential verification** | 100 cases | **$100/100$** matching Dash and Bash | Historical record |
+| **PTY heavy campaign** | 300 sessions | **$300/300$** sessions without failure | Historical record |
+| **Heavy concurrency** | 500 groups | **$501$** peak live groups $\times$ 30 runs | Historical record |
+| **Child cycle stress** | 180,000 cycles | **$180,000$** completed cycles | Historical record |
 
 ## Design and documentation
 

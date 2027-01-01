@@ -26,7 +26,7 @@ fuzz: build
 	python3 tools/fuzz.py --executable ./build/splice --cases 1000 < /dev/null
 
 benchmark: build
-	python3 tools/benchmark.py --executable ./build/splice --repetitions 10
+	python3 tools/benchmark.py --executable ./build/splice --repetitions 200
 
 demo: build
 	python3 tools/demo.py --executable ./build/splice < /dev/null
