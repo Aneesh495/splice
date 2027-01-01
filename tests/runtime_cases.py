@@ -24,7 +24,47 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+
+def check_wait_for_stopped_child() -> None:
+    # The process enters wait before its controlled child stops itself.
+    # Keep an exact PID for cleanup if the old runtime blocks until exit.
+    import signal
+
+    command = (
+        r"""sh -c 'sleep 0.25; kill -STOP $; exit 23' & """
+        r"""printf 'child:%s\n' "$!"; wait "$!"; printf 'stop:%s\n' "$?"; """
+        r"""bg %1; wait "$!"; printf 'done:%s\n' "$?" """
+    )
+    child = subprocess.Popen([str(EXECUTABLE), "-c", command], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        try:
+            out, err = child.communicate(timeout=4)
+        except subprocess.TimeoutExpired as exc:
+            raw = exc.output or b""
+            data = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+            for line in data.splitlines():
+                if line.startswith("child:") and line[6:].isdigit():
+                    try:
+                        os.kill(int(line[6:]), signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+            child.kill()
+            child.communicate(timeout=2)
+            raise AssertionError("wait did not report controlled child stop while blocked")
+        require(child.returncode == 0, f"wait/resume failed: {out!r} {err!r}")
+        lines=out.splitlines()
+        require(len(lines)==3 and lines[0].startswith("child:"), f"unexpected wait output {out!r}")
+        require(lines[1:] == [f"stop:{128 + signal.SIGSTOP}", "done:23"],
+                f"stop/resume did not preserve statuses: {out!r} {err!r}")
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=2)
+
+
 def main() -> int:
+    check_wait_for_stopped_child()
     plain = run('printf "%s\\n" hello')
     require(plain.returncode == 0 and plain.stdout == "hello\n", "builtin printf failed")
 
