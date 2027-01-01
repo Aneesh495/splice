@@ -31,7 +31,7 @@ def check_wait_for_stopped_child() -> None:
     import signal
 
     command = (
-        r"""sh -c 'sleep 0.25; kill -STOP $; exit 23' & """
+        r"""python3 -c 'import os, signal, time; time.sleep(0.25); os.kill(os.getpid(), signal.SIGSTOP); raise SystemExit(23)' & """
         r"""printf 'child:%s\n' "$!"; wait "$!"; printf 'stop:%s\n' "$?"; """
         r"""bg %1; wait "$!"; printf 'done:%s\n' "$?" """
     )
