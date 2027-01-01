@@ -509,7 +509,9 @@ int Runtime::job_control(const std::vector<std::string>& argv) {
     if (job.state == JobState::Stopped) return job.status;
     while (job.results.size() < job.processes.size()) {
       int status = 0;
-      const pid_t pid = waitpid(-1, &status, 0);
+      // A job can stop after wait starts. Record stop/continue events
+      // through the same job state machinery as foreground and polling.
+      const pid_t pid = waitpid(-1, &status, WUNTRACED | WCONTINUED);
       if (pid < 0) {
         if (errno == EINTR) continue;
         break;
