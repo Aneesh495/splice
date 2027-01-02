@@ -17,7 +17,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 
 # Definitions of test cases across all 30 foundation groups and 16 extensions
-CORPUS_CASES: list[dict[str, str]] = [
+CORPUS_CASES: list[dict[str, str | int]] = [
     # F01: Lexer & Quoting
     {"group": "F01", "name": "single-quotes", "script": "printf '%s\\n' 'hello world $VAR \\n'"},
     {"group": "F01", "name": "double-quotes", "script": 'x=world; printf "%s\\n" "hello $x"'},
@@ -76,7 +76,7 @@ CORPUS_CASES: list[dict[str, str]] = [
     {"group": "F14", "name": "arith-ternary", "script": "printf '%s\\n' \"$((1 ? 42 : 0))\""},
 
     # F15: Pathname expansion
-    {"group": "F15", "name": "glob-star", "script": "printf '%s\\n' src/*.cpp | head -n 1 >/dev/null && printf 'matched\\n'"},
+    {"group": "F15", "name": "glob-star", "script": "printf '%s\\n' src/*.cpp"},
 
     # F16: Case statement
     {"group": "F16", "name": "case-match", "script": "x=banana; case $x in b*) printf 'b\\n';; *) printf 'other\\n';; esac"},
@@ -128,7 +128,11 @@ CORPUS_CASES: list[dict[str, str]] = [
     {"group": "F30", "name": "umask-query", "script": "umask >/dev/null && printf 'umask_ok\\n'"},
 
     # X01: |& pipeline
-    {"group": "X01", "name": "pipe-stderr", "script": "printf 'err\\n' >&2 |& grep err"},
+    {"group": "X01", "name": "pipe-stderr", "script": "printf 'err\\n' >&2 |& grep err", "expected_status": 1},
+
+    {"group": "X01", "name": "pipe-stderr-positive", "script": "sh -c 'printf err >&2' |& cat"},
+    {"group": "X01", "name": "pipe-stderr-file", "script": "sh -c 'printf out; printf err >&2' > out.tmp |& cat; cat out.tmp"},
+    {"group": "X01", "name": "pipe-stderr-compound", "script": "{ printf out; printf err >&2; } > out.tmp |& cat; cat out.tmp"},
 
     # X02: <<< here-string
     {"group": "X02", "name": "here-string", "script": "cat <<< 'hello here-string'"},
@@ -165,6 +169,11 @@ CORPUS_CASES: list[dict[str, str]] = [
     {"group": "X11", "name": "array-indices", "script": "arr=(alpha beta gamma); printf '%s %s\\n' \"${arr[0]}\" \"${arr[2]}\""},
     {"group": "X11", "name": "array-len", "script": "arr=(1 2 3 4); printf '%s\\n' \"${#arr[@]}\""},
 
+    {"group": "X11", "name": "array-quoted-elements", "script": "arr=('space word' '' \"third item\"); printf '<%s> <%s> <%s> %s\\n' \"${arr[0]}\" \"${arr[1]}\" \"${arr[2]}\" \"${#arr[@]}\""},
+    {"group": "X11", "name": "array-empty", "script": "arr=(); printf '%s\\n' \"${#arr[@]}\""},
+    {"group": "X11", "name": "scalar-parentheses", "script": "x='(a b)'; printf '%s\\n' \"$x\""},
+    {"group": "X11", "name": "array-expansion", "script": "x='two words'; arr=(left \"$x\" right); printf '%s:%s\\n' \"${#arr[@]}\" \"${arr[1]}\""},
+
     # X12: C-style for loop
     {"group": "X12", "name": "for-c-style", "script": "for ((i=0; i<3; ++i)); do printf '%d ' \"$i\"; done; printf '\\n'"},
 
@@ -178,41 +187,67 @@ CORPUS_CASES: list[dict[str, str]] = [
     {"group": "X15", "name": "read-n", "script": "printf 'abc' | (read -n 2 x; printf '%s\\n' \"$x\")"},
 
     # X16: Aliases
-    {"group": "X16", "name": "alias-def", "script": "alias sayhello=\"printf 'hi\\n'\"; sayhello"}
+    {"group": "X16", "name": "alias-def", "script": "alias sayhello=\"printf 'hi\\n'\"\nsayhello"}
 ]
 
 
 def run_shell(executable: str, script: str, cwd: pathlib.Path) -> tuple[int, str, str]:
-    result = subprocess.run([executable, "-c", script], cwd=cwd, text=True,
-                            capture_output=True, env={**os.environ, "LC_ALL": "C"}, check=False)
-    return result.returncode, result.stdout, result.stderr
+    env = {"PATH": os.environ.get("PATH", os.defpath), "LC_ALL": "C",
+           "HOME": str(cwd), "TERM": "dumb"}
+    try:
+        result = subprocess.run([executable, "-c", script], cwd=cwd, text=True,
+                                capture_output=True, env=env, check=False, timeout=10)
+        return result.returncode, result.stdout, result.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", "corpus execution timed out\n"
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run language feature coverage across F01-F30 and X01-X16")
     parser.add_argument("--executable", default=str(ROOT / "build" / "splice"))
     parser.add_argument("--output", default=str(ROOT / "artifacts" / "language_coverage.json"))
+    parser.add_argument("--reference", default="bash", help="Bash reference executable")
+    parser.add_argument("--case", action="append", help="Run only named cases (repeatable)")
     args = parser.parse_args()
 
     executable = str(pathlib.Path(args.executable).resolve())
+    reference = shutil.which(args.reference)
+    if reference is None:
+        parser.error("Bash reference executable not found")
+    selected = [c for c in CORPUS_CASES if not args.case or c["name"] in args.case]
+    if not selected:
+        parser.error("no corpus cases selected")
     results = []
     passed = 0
     failed = 0
 
     with tempfile.TemporaryDirectory(prefix="splice-corpus-") as tmpdir:
-        cwd = pathlib.Path(tmpdir)
-        for case in CORPUS_CASES:
+        root = pathlib.Path(tmpdir)
+        for number, case in enumerate(selected):
             group = case["group"]
             name = case["name"]
             script = case["script"]
-            status, stdout, stderr = run_shell(executable, script, cwd)
+            target_dir = root / f"target-{number}"
+            reference_dir = root / f"reference-{number}"
+            for cwd in (target_dir, reference_dir):
+                cwd.mkdir()
+                if name == "glob-star":
+                    (cwd / "src").mkdir()
+                    for fixture in ("a.cpp", "b.cpp"):
+                        (cwd / "src" / fixture).touch()
+            ref_script = ("shopt -s expand_aliases\n" + script) if name == "alias-def" else script
+            status, stdout, stderr = run_shell(executable, script, target_dir)
+            expected_status, expected_stdout, expected_stderr = run_shell(reference, ref_script, reference_dir)
 
-            ok = (status == 0)
+            # Cases default to successful examples. Explicit nonzero outcomes
+            # must match a declared status as well as the independent reference.
+            declared_status = case.get("expected_status", 0)
+            ok = (status == expected_status == declared_status and declared_status != 124 and
+                  stdout == expected_stdout and stderr == expected_stderr)
             if ok:
                 passed += 1
             else:
                 failed += 1
-
             results.append({
                 "group": group,
                 "name": name,
@@ -220,7 +255,10 @@ def main() -> int:
                 "status": status,
                 "passed": ok,
                 "stdout": stdout,
-                "stderr": stderr
+                "stderr": stderr,
+                "reference_status": expected_status,
+                "reference_stdout": expected_stdout,
+                "reference_stderr": expected_stderr,
             })
 
     # Group statistics
@@ -234,7 +272,8 @@ def main() -> int:
             group_stats[g]["passed"] += 1
 
     summary = {
-        "schema": 1,
+        "schema": 2,
+        "reference": "bash",
         "total_cases": len(results),
         "passed": passed,
         "failed": failed,

@@ -46,10 +46,10 @@
     },
     {
       "id": "benchmark",
-      "description": "Raw protocol benchmark repetitions",
+      "description": "Raw serial benchmark repetitions (tail-support revision)",
       "command": "make benchmark",
       "required_artifact": "acceptance/evidence/benchmark.json",
-      "minimum_progress": 10
+      "minimum_progress": 200
     },
     {
       "id": "pty-heavy",
@@ -60,7 +60,7 @@
     },
     {
       "id": "performance-targets",
-      "description": "60 percent dispatch and loaded p95 target",
+      "description": "Loaded reference-profile 60 percent dispatch and p95 target (separate campaign required)",
       "command": "make benchmark",
       "required_artifact": "acceptance/evidence/benchmark.json",
       "minimum_progress": 1
