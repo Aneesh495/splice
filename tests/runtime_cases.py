@@ -792,6 +792,25 @@ def main() -> int:
     conditional = run('[[ 7 == [[:digit:]] ]]; printf "%s\\n" "$?"; [[ x == [[:digit:]] ]]; printf "%s\\n" "$?"')
     require(conditional.returncode == 0 and conditional.stdout == "0\n1\n",
             f"conditional markers and class atoms were not kept distinct: {conditional}")
+    element_cases = [
+        'arr=(abc def ghi); printf "%s\n" "${arr[0]:1}"',
+        'arr=(abc def ghi); printf "%s\n" "${arr[0]:1:1}"',
+        'arr=(abc def ghi); printf "%s\n" "${arr[1]#d}"',
+        'arr=(abc def ghi); printf "%s\n" "${arr[1]/e/E}"',
+        'arr=(abc def ghi); printf "%s\n" "${arr[1]%f}"',
+        'arr=(abc DEF); printf "%s\n" "${arr[0]^^}"',
+        'arr=(abc); printf "%s\n" "${arr[1]:-zz}"',
+        'arr=(abc); printf "%s\n" "${arr[1]:=zz}"; printf "<%s>\n" "${arr[1]}"',
+    ]
+    element_mismatches = []
+    for command in element_cases:
+        expected = subprocess.run(["bash", "--noprofile", "--norc", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
+            element_mismatches.append((command, actual.stdout, expected.stdout))
+    require(not element_mismatches, f"array element operators differ from bash: {element_mismatches}")
+
     array_cases = [
         'arr=(aa bb cc); printf "<%s>" "${arr[@]}"; echo',
         'arr=("a b" c); printf "<%s>" "${arr[@]}"; echo',
@@ -810,6 +829,7 @@ def main() -> int:
         if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
             array_mismatches.append((command, actual.stdout, expected.stdout))
     require(not array_mismatches, f"quoted array expansion differs from bash: {array_mismatches}")
+
 
     print(f"POSIX bracket case mismatches: {len(mismatches)}/{len(bracket_cases)}")
     require(not mismatches, f"bracket atom parsing differs from shell oracle: {mismatches}")

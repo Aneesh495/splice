@@ -957,6 +957,9 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
   std::string var_name;
   std::string current;
   bool is_subscripted = false;
+  bool subscript_all = false;
+  bool subscript_numeric = false;
+  long long subscript_index = 0;
   std::size_t expr_cursor = 0;
 
   const std::size_t bracket_pos = expression.find('[');
@@ -976,6 +979,7 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       is_subscripted = true;
       expr_cursor = close_bracket + 1;
       if (sub == "@" || sub == "*") {
+        subscript_all = true;
         const auto* arr = state_.get_array(var_name);
         if (arr != nullptr) {
           const std::string ifs = state_.value("IFS");
@@ -988,6 +992,8 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       } else {
         long long idx = 0;
         if (evaluate_arithmetic(sub, idx, const_cast<ShellState*>(&state_))) {
+          subscript_numeric = true;
+          subscript_index = idx;
           current = state_.get_array_element(var_name, static_cast<std::size_t>(idx));
           defined = !current.empty() || state_.is_array(var_name);
         } else {
@@ -998,7 +1004,8 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     }
   }
 
-  if (!is_subscripted) {
+  const bool element_operator = is_subscripted && !subscript_all && expr_cursor < expression.size();
+  if (!is_subscripted || element_operator) {
     std::string_view name_view = expression;
     std::string_view operation_view;
     // The operator begins immediately after the parameter name. Searching the
@@ -1014,14 +1021,18 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       operation_view = expression.substr(name_length);
     }
 
-    if (!valid_name(name_view)) {
-      error = "malformed parameter expansion name";
-      return {};
+    if (element_operator) {
+      operation_view = expression.substr(expr_cursor);
+    } else {
+      if (!valid_name(name_view)) {
+        error = "malformed parameter expansion name";
+        return {};
+      }
+      var_name = std::string(name_view);
+      const auto* variable = state_.find(var_name);
+      defined = variable != nullptr;
+      current = variable == nullptr ? std::string{} : variable->value;
     }
-    var_name = std::string(name_view);
-    const auto* variable = state_.find(var_name);
-    defined = variable != nullptr;
-    current = variable == nullptr ? std::string{} : variable->value;
 
     if (operation_view.empty()) {
       if (!defined && state_.option(ShellOption::Nounset)) {
@@ -1157,7 +1168,12 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       case '-': return use_operand ? operand : current;
       case '=':
         if (!use_operand) return current;
-        if (!state_.set(var_name, operand)) {
+        if (element_operator && subscript_numeric && subscript_index >= 0) {
+          if (!state_.set_array_element(var_name, static_cast<std::size_t>(subscript_index), operand)) {
+            error = "cannot assign readonly parameter: " + var_name;
+            return {};
+          }
+        } else if (!state_.set(var_name, operand)) {
           error = "cannot assign readonly parameter: " + var_name;
           return {};
         }
