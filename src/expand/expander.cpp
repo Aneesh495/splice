@@ -1479,7 +1479,9 @@ std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had
 
 namespace {
 // Finds the next unescaped "$@" or "${@}" in double-quoted text.
-bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin, std::size_t& end) {
+bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin, std::size_t& end,
+                    std::string& array_name) {
+  array_name.clear();
   for (std::size_t i = from; i < text.size(); ++i) {
     if (text[i] == '\\') {
       ++i;
@@ -1495,6 +1497,25 @@ bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin,
       begin = i;
       end = i + 4;
       return true;
+    }
+    if (text[i + 1] == '{') {
+      std::size_t cursor = i + 2;
+      if (cursor < text.size() &&
+          (std::isalpha(static_cast<unsigned char>(text[cursor])) != 0 || text[cursor] == '_')) {
+        const std::size_t name_begin = cursor;
+        ++cursor;
+        while (cursor < text.size() &&
+               (std::isalnum(static_cast<unsigned char>(text[cursor])) != 0 || text[cursor] == '_')) {
+          ++cursor;
+        }
+        if (cursor + 3 < text.size() && text[cursor] == '[' && text[cursor + 1] == '@' &&
+            text[cursor + 2] == ']' && text[cursor + 3] == '}') {
+          begin = i;
+          end = cursor + 4;
+          array_name = std::string(text.substr(name_begin, cursor - name_begin));
+          return true;
+        }
+      }
     }
   }
   return false;
@@ -1519,8 +1540,9 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
   for (const auto& part : word.parts) {
     std::size_t begin = 0;
     std::size_t end = 0;
+    std::string array_name;
     if (part.kind == syntax::WordPartKind::DoubleQuoted &&
-        find_quoted_at(part.text, 0, begin, end)) {
+        find_quoted_at(part.text, 0, begin, end, array_name)) {
       quoted_at = true;
     }
   }
@@ -1539,17 +1561,25 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
         std::size_t begin = 0;
         std::size_t end = 0;
         bool saw_at = false;
-        while (find_quoted_at(part.text, cursor, begin, end)) {
+        std::string array_name;
+        while (find_quoted_at(part.text, cursor, begin, end, array_name)) {
           saw_at = true;
           if (begin > cursor) {
             other_quoted = true;
             append_text(expand_fragment(std::string_view(part.text).substr(cursor, begin - cursor), true,
                                        had_unquoted, had_quoted, result.error, nullptr));
           }
-          const auto& positional = state_.positional;
-          if (!positional.empty()) {
-            fields.back() += positional.front();
-            for (std::size_t i = 1; i < positional.size(); ++i) fields.push_back(positional[i]);
+          std::vector<std::string> values;
+          if (array_name.empty()) {
+            values = state_.positional;
+          } else if (const auto* arr = state_.get_array(array_name)) {
+            values = *arr;
+          } else if (state_.is_set(array_name)) {
+            values.push_back(state_.value(array_name));
+          }
+          if (!values.empty()) {
+            fields.back() += values.front();
+            for (std::size_t i = 1; i < values.size(); ++i) fields.push_back(values[i]);
           }
           cursor = end;
           if (!result.error.empty()) {
@@ -1584,7 +1614,7 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
         return result;
       }
     }
-    if (state_.positional.empty() && !other_quoted && fields.size() == 1 && fields.front().empty()) {
+    if (fields.size() == 1 && fields.front().empty() && !other_quoted) {
       result.saw_command_substitution = substitution_seen_;
       result.command_substitution_status = substitution_status_;
       return result;
