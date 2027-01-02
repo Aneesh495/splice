@@ -347,6 +347,212 @@ bool Lexer::scan_word(LexResult& result) {
           offset_ += 2;
           continue;
         }
+        // A braced parameter expression has its own operand quotes.
+        // Preserve the whole expression inside the outer quoted fragment.
+        if (peek() == '        // command, so quotes inside it do not close the outer double quote.
+        if (peek() == '$' && peek(1) == '(') {
+          std::string ignored;
+          offset_ += 2;
+          if (!scan_balanced(offset_ - 2, offset_, ")", ignored, result.diagnostics)) {
+            result.incomplete = true;
+            return false;
+          }
+          continue;
+        }
+        if (peek() == '`') {
+          ++offset_;
+          while (!at_end() && peek() != '`') {
+            if (peek() == '\\' && peek(1) != '\0') offset_ += 2;
+            else ++offset_;
+          }
+          if (!at_end()) ++offset_;
+          continue;
+        }
+        if (peek() == '"') break;
+        ++offset_;
+      }
+      if (at_end()) {
+        error(result.diagnostics, source::Span{quote_start, offset_},
+              "unterminated double quote", "close the quote with `\"`");
+        result.incomplete = true;
+        return false;
+      }
+      word.parts.push_back(WordPart{WordPartKind::DoubleQuoted,
+                                    source::Span{quote_start, offset_ + 1},
+                                    input_.substr(content_start, offset_ - content_start)});
+      ++offset_;
+      continue;
+    }
+    if (value == '`') {
+      flush_literal();
+      if (!scan_backtick(word, result.diagnostics)) {
+        result.incomplete = true;
+        return false;
+      }
+      continue;
+    }
+    if (value == '$') {
+      flush_literal();
+      const std::size_t before = offset_;
+      if (scan_parameter(word, result.diagnostics)) continue;
+      offset_ = before;
+    }
+    literal.push_back(take());
+  }
+  flush_literal();
+  if (word.parts.empty()) return false;
+  word.span.end = offset_;
+  word.spelling = input_.substr(start, offset_ - start);
+  result.tokens.push_back(Token{TokenKind::Word, word.span, word.spelling, std::move(word)});
+  at_token_start_ = false;
+  return true;
+}
+
+bool Lexer::scan_operator(LexResult& result) {
+  const std::size_t start = offset_;
+  const char first = peek();
+  TokenKind kind = TokenKind::End;
+  std::size_t width = 1;
+  if (first == ';') {
+    kind = TokenKind::Semicolon;
+    if (peek(1) == ';') {
+      if (peek(2) == '&') {
+        kind = TokenKind::SemiSemiAnd;
+        width = 3;
+      } else {
+        kind = TokenKind::SemiSemi;
+        width = 2;
+      }
+    } else if (peek(1) == '&') {
+      kind = TokenKind::SemiAnd;
+      width = 2;
+    }
+  } else if (first == '&') {
+    kind = TokenKind::Ampersand;
+    if (peek(1) == '&') {
+      kind = TokenKind::AndIf;
+      width = 2;
+    } else if (peek(1) == '>') {
+      if (peek(2) == '>') {
+        kind = TokenKind::AndAppend;
+        width = 3;
+      } else {
+        kind = TokenKind::AndGreater;
+        width = 2;
+      }
+    }
+  } else if (first == '|') {
+    kind = TokenKind::Pipe;
+    if (peek(1) == '|') {
+      kind = TokenKind::OrIf;
+      width = 2;
+    } else if (peek(1) == '&') {
+      kind = TokenKind::PipeAnd;
+      width = 2;
+    }
+  } else if (first == '<') {
+    kind = TokenKind::Less;
+    if (peek(1) == '<') {
+      if (peek(2) == '<') {
+        kind = TokenKind::HereString;
+        width = 3;
+      } else if (peek(2) == '-') {
+        kind = TokenKind::HereDocumentStrip;
+        width = 3;
+      } else {
+        kind = TokenKind::HereDocument;
+        width = 2;
+      }
+    } else if (peek(1) == '&') {
+      kind = TokenKind::DupInput;
+      width = 2;
+    }
+  } else if (first == '>') {
+    kind = TokenKind::Greater;
+    if (peek(1) == '>') {
+      kind = TokenKind::Append;
+      width = 2;
+    } else if (peek(1) == '&') {
+      kind = TokenKind::DupOutput;
+      width = 2;
+    } else if (peek(1) == '|') {
+      kind = TokenKind::Clobber;
+      width = 2;
+    }
+  } else if (first == '(') {
+    kind = TokenKind::LeftParen;
+    if (peek(1) == '(') {
+      kind = TokenKind::DLeftParen;
+      width = 2;
+    }
+  } else if (first == ')') {
+    kind = TokenKind::RightParen;
+    if (peek(1) == ')') {
+      kind = TokenKind::DRightParen;
+      width = 2;
+    }
+  } else if (first == '[' && peek(1) == '[') {
+    kind = TokenKind::DLeftBracket;
+    width = 2;
+  } else if (first == ']' && peek(1) == ']') {
+    kind = TokenKind::DRightBracket;
+    width = 2;
+  } else return false;
+
+  offset_ += width;
+  result.tokens.push_back(Token{kind, source::Span{start, offset_},
+                                input_.substr(start, width), {}});
+  at_token_start_ = true;
+  return true;
+}
+
+LexResult Lexer::run() {
+  LexResult result;
+  while (!at_end()) {
+    skip_space_and_comments();
+    if (at_end()) break;
+    if (peek() == '\n') {
+      const std::size_t start = offset_++;
+      result.tokens.push_back(Token{TokenKind::Newline, source::Span{start, offset_}, "\\n", {}});
+      at_token_start_ = true;
+      continue;
+    }
+    if (std::isdigit(static_cast<unsigned char>(peek())) &&
+        (peek(1) == '<' || peek(1) == '>')) {
+      const std::size_t start = offset_++;
+      while (std::isdigit(static_cast<unsigned char>(peek()))) ++offset_;
+      result.tokens.push_back(Token{TokenKind::IoNumber, source::Span{start, offset_},
+                                    input_.substr(start, offset_ - start), {}});
+      continue;
+    }
+    // Conditional markers are standalone shell words, not punctuation
+    // inside a glob or character-class expression.
+    const bool conditional_marker =
+        ((peek() == '[' && peek(1) == '[') || (peek() == ']' && peek(1) == ']')) &&
+        is_boundary(peek(2), peek(3));
+    if ((conditional_marker || is_operator_start(peek(), peek(1))) && scan_operator(result)) continue;
+    if (!scan_word(result)) {
+      if (!result.diagnostics.has_error()) {
+        error(result.diagnostics, source::Span{offset_, offset_ + 1},
+              "unexpected character in shell input", "remove or quote this character");
+      }
+      ++offset_;
+    }
+  }
+  result.tokens.push_back(Token{TokenKind::End,
+                                source::Span{input_.size(), input_.size()}, "", {}});
+  return result;
+}
+
+}  // namespace splice_shell::syntax
+ && peek(1) == '{') {
+          Word ignored;
+          if (!scan_parameter(ignored, result.diagnostics)) {
+            result.incomplete = true;
+            return false;
+          }
+          continue;
+        }
         // A command substitution inside double quotes is parsed as its own
         // command, so quotes inside it do not close the outer double quote.
         if (peek() == '$' && peek(1) == '(') {
