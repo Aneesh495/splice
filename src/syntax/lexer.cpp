@@ -7,8 +7,7 @@ namespace splice_shell::syntax {
 namespace {
 
 bool is_operator_start(char value, char next = '\0') {
-  if (value == '[' && next == '[') return true;
-  if (value == ']' && next == ']') return true;
+  (void)next;
   return value == ';' || value == '&' || value == '|' || value == '<' ||
          value == '>' || value == '(' || value == ')';
 }
@@ -525,7 +524,12 @@ LexResult Lexer::run() {
                                     input_.substr(start, offset_ - start), {}});
       continue;
     }
-    if (is_operator_start(peek(), peek(1)) && scan_operator(result)) continue;
+    // Conditional markers are standalone shell words, not punctuation
+    // inside a glob or character-class expression.
+    const bool conditional_marker =
+        ((peek() == '[' && peek(1) == '[') || (peek() == ']' && peek(1) == ']')) &&
+        is_boundary(peek(2), peek(3));
+    if ((conditional_marker || is_operator_start(peek(), peek(1))) && scan_operator(result)) continue;
     if (!scan_word(result)) {
       if (!result.diagnostics.has_error()) {
         error(result.diagnostics, source::Span{offset_, offset_ + 1},

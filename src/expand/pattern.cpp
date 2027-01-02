@@ -12,17 +12,31 @@
 namespace splice_shell::expand {
 namespace {
 
-bool is_posix_class(std::string_view name, char ch) {
-  if (name == "alnum") return std::isalnum(static_cast<unsigned char>(ch)) != 0;
-  if (name == "alpha") return std::isalpha(static_cast<unsigned char>(ch)) != 0;
-  if (name == "digit") return std::isdigit(static_cast<unsigned char>(ch)) != 0;
-  if (name == "space") return std::isspace(static_cast<unsigned char>(ch)) != 0;
-  if (name == "upper") return std::isupper(static_cast<unsigned char>(ch)) != 0;
-  if (name == "lower") return std::islower(static_cast<unsigned char>(ch)) != 0;
-  if (name == "xdigit") return std::isxdigit(static_cast<unsigned char>(ch)) != 0;
-  if (name == "punct") return std::ispunct(static_cast<unsigned char>(ch)) != 0;
-  if (name == "print") return std::isprint(static_cast<unsigned char>(ch)) != 0;
-  return false;
+std::size_t bracket_close(std::string_view pat, std::size_t open) {
+  std::size_t i = open + 1;
+  if (i < pat.size() && (pat[i] == '!' || pat[i] == '^')) ++i;
+  // A closing bracket at the beginning of a list is a literal member.
+  if (i < pat.size() && pat[i] == ']') ++i;
+  for (; i < pat.size(); ++i) {
+    if (pat[i] == '\\' && i + 1 < pat.size()) {
+      ++i;
+      continue;
+    }
+    if (pat[i] == '[' && i + 1 < pat.size() &&
+        (pat[i + 1] == ':' || pat[i + 1] == '.' || pat[i + 1] == '=')) {
+      // The closing bracket of a class, collating symbol, or equivalence
+      // class belongs to the nested atom, not the surrounding list.
+      const char marker = pat[i + 1];
+      const std::string close{marker, ']'};
+      const auto end = pat.find(close, i + 2);
+      if (end != std::string_view::npos) {
+        i = end + 1;
+        continue;
+      }
+    }
+    if (pat[i] == ']') return i;
+  }
+  return std::string_view::npos;
 }
 
 }  // namespace
@@ -73,44 +87,13 @@ std::vector<std::string> Pattern::split_alternatives(std::string_view sub_patter
 }
 
 bool Pattern::match_bracket(std::string_view content, char ch) const {
-  if (content.empty()) return false;
-  bool negate = false;
-  std::size_t idx = 0;
-  if (content[0] == '!' || content[0] == '^') {
-    negate = true;
-    idx = 1;
-  }
-  bool matched = false;
-  while (idx < content.size()) {
-    if (content.substr(idx).starts_with("[:")) {
-      const std::size_t class_end = content.find(":]", idx + 2);
-      if (class_end != std::string_view::npos) {
-        const std::string_view class_name = content.substr(idx + 2, class_end - idx - 2);
-        if (is_posix_class(class_name, ch)) {
-          matched = true;
-          break;
-        }
-        idx = class_end + 2;
-        continue;
-      }
-    }
-    if (idx + 2 < content.size() && content[idx + 1] == '-') {
-      const char start_c = content[idx];
-      const char end_c = content[idx + 2];
-      if (ch >= start_c && ch <= end_c) {
-        matched = true;
-        break;
-      }
-      idx += 3;
-    } else {
-      if (content[idx] == ch) {
-        matched = true;
-        break;
-      }
-      ++idx;
-    }
-  }
-  return negate ? !matched : matched;
+  std::string bracket("[");
+  bracket.append(content);
+  bracket.push_back(']');
+  // Use the same native POSIX bracket semantics already used by shell
+  // parameter expansion. This matcher supplies exactly one input byte.
+  const std::string value(1, ch);
+  return fnmatch(bracket.c_str(), value.c_str(), 0) == 0;
 }
 
 bool Pattern::match_extglob(char op, std::string_view sub_patterns, std::string_view text,
@@ -239,7 +222,7 @@ bool Pattern::match_internal(std::string_view pat, std::string_view text) const 
     }
 
     if (pat[p] == '[') {
-      const std::size_t close = pat.find(']', p + 1);
+      const std::size_t close = bracket_close(pat, p);
       if (close != std::string_view::npos) {
         if (t >= text.size()) return false;
         const std::string_view content = pat.substr(p + 1, close - p - 1);

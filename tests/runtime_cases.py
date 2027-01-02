@@ -768,6 +768,11 @@ def main() -> int:
         if (actual.returncode, actual.stdout, actual.stderr) != (
                 expected.returncode, expected.stdout, expected.stderr):
             mismatches.append((command, actual.stdout, expected.stdout))
+    # Conditional delimiters still work as standalone words; a bracket
+    # atom inside a pattern must not become the conditional closing token.
+    conditional = run('[[ 7 == [[:digit:]] ]]; printf "%s\\n" "$?"; [[ x == [[:digit:]] ]]; printf "%s\\n" "$?"')
+    require(conditional.returncode == 0 and conditional.stdout == "0\\n1\\n",
+            "conditional markers and class atoms were not kept distinct")
     print(f"POSIX bracket case mismatches: {len(mismatches)}/{len(bracket_cases)}")
     require(not mismatches, f"bracket atom parsing differs from shell oracle: {mismatches}")
     return 0
