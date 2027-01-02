@@ -543,6 +543,9 @@ def main() -> int:
     require(stale_pwd.returncode == 0 and stale_pwd.stdout == "/tmp\n/tmp\n",
             "startup PWD did not follow the process working directory")
 
+    printf_precision = run('printf "%.4d %#.4x %6x\n" 3 255 255')
+    require(printf_precision.returncode == 0 and printf_precision.stdout == "0003 0x00ff     ff\n",
+            "printf ignored integer precision or unsigned width")
     printf_star = run('printf "%*s|%.*s\n" 4 hi 2 abcdef')
     require(printf_star.returncode == 0 and printf_star.stdout == "  hi|ab\n",
             "printf rejected a star width or precision")
