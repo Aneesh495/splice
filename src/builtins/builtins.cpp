@@ -1627,28 +1627,38 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
       show_kind = true;
       ++index;
     }
+    bool path_only = false;
+    if (index < argv.size() && argv[index] == "-p") {
+      path_only = true;
+      ++index;
+    }
     for (; index < argv.size(); ++index) {
       const std::string& target = argv[index];
       bool found_any = false;
       const auto alias_it = context.state.aliases.find(target);
-      if (alias_it != context.state.aliases.end()) {
+      if (!path_only && alias_it != context.state.aliases.end()) {
         write_all(context.output_fd, show_kind ? "alias\n" : target + " is an alias for " + alias_it->second + "\n");
         found_any = true;
         if (!show_all) continue;
       }
-      if (is_builtin(target)) {
+      if (path_only && is_builtin(target)) {
+        found_any = true;
+        continue;
+      }
+      if (!path_only && is_builtin(target)) {
         write_all(context.output_fd, show_kind ? "builtin\n" : target + " is a shell builtin\n");
         found_any = true;
         if (!show_all) continue;
       }
-      if (context.state.functions.find(target) != context.state.functions.end()) {
+      if (!path_only && context.state.functions.find(target) != context.state.functions.end()) {
         write_all(context.output_fd, show_kind ? "function\n" : target + " is a function\n");
         found_any = true;
         if (!show_all) continue;
       }
       if (target.find('/') != std::string::npos) {
         if (access(target.c_str(), X_OK) == 0) {
-          write_all(context.output_fd, show_kind ? "file\n" : target + " is " + target + "\n");
+          if (path_only) write_all(context.output_fd, target + "\n");
+          else write_all(context.output_fd, show_kind ? "file\n" : target + " is " + target + "\n");
           found_any = true;
         }
       } else {
@@ -1660,7 +1670,8 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
           const std::string candidate = (entry.empty() ? "." : entry) + "/" + target;
           if (access(candidate.c_str(), X_OK) == 0) {
             if (!show_all && found_any) break;
-            write_all(context.output_fd, show_kind ? "file\n" : target + " is " + candidate + "\n");
+            if (path_only) write_all(context.output_fd, candidate + "\n");
+            else write_all(context.output_fd, show_kind ? "file\n" : target + " is " + candidate + "\n");
             found_any = true;
             if (!show_all) break;
           }
@@ -1669,7 +1680,7 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
         }
       }
       if (!found_any) {
-        if (!show_kind) error(context, "type: " + target + ": not found");
+        if (!show_kind && !path_only) error(context, "type: " + target + ": not found");
         result.status = 1;
       }
     }
