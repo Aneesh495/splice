@@ -517,7 +517,26 @@ int run_set(const std::vector<std::string>& argv, Context& context) {
       for (const auto value : clustered) context.state.set_option(value, enable);
     }
     else if (option == "-o" || option == "+o") {
-      if (index + 1 >= argv.size()) return 2;
+      if (index + 1 >= argv.size()) {
+        const struct { const char* name; expand::ShellOption value; } options[] = {
+            {"errexit", expand::ShellOption::Errexit},
+            {"nounset", expand::ShellOption::Nounset},
+            {"noclobber", expand::ShellOption::Noclobber},
+            {"noglob", expand::ShellOption::Noglob},
+            {"pipefail", expand::ShellOption::Pipefail},
+        };
+        for (const auto& item : options) {
+          const bool enabled = context.state.option(item.value);
+          std::string line;
+          if (option == "-o") {
+            line = std::string(item.name) + "\t" + (enabled ? "on" : "off") + "\n";
+          } else {
+            line = std::string("set ") + (enabled ? "-o " : "+o ") + item.name + "\n";
+          }
+          write_all(context.output_fd, line);
+        }
+        return 0;
+      }
       const std::string_view name(argv[++index]);
       if (name == "pipefail") context.state.set_option(expand::ShellOption::Pipefail, enable);
       else if (name == "errexit") context.state.set_option(expand::ShellOption::Errexit, enable);
