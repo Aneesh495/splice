@@ -602,6 +602,9 @@ def main() -> int:
                     reader.communicate()
                 fifo.unlink()
 
+    type_all = run('type -a echo')
+    require(type_all.returncode == 0 and type_all.stdout.startswith('echo is a shell builtin\n') and '/echo' in type_all.stdout,
+            'type -a treated -a as a command name')
     export_p = run('EXPORT_P_PROBE=listed; export EXPORT_P_PROBE; export -p')
     require(export_p.returncode == 0 and "EXPORT_P_PROBE=listed" in export_p.stdout and export_p.stderr == "",
             "export -p rejected the listing option")
