@@ -543,6 +543,9 @@ def main() -> int:
     printf_precision = run('printf "%.4d %#.4x %6x\n" 3 255 255')
     require(printf_precision.returncode == 0 and printf_precision.stdout == "0003 0x00ff     ff\n",
             "printf ignored integer precision or unsigned width")
+    printf_star = run('printf "%*s|%.*s\n" 4 hi 2 abcdef')
+    require(printf_star.returncode == 0 and printf_star.stdout == "  hi|ab\n",
+            "printf rejected a star width or precision")
 
     with tempfile.TemporaryDirectory() as folder:
         root = pathlib.Path(folder)
