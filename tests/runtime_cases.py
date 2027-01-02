@@ -602,6 +602,10 @@ def main() -> int:
                     reader.communicate()
                 fifo.unlink()
 
+    type_all = run('type -a echo')
+    require(type_all.returncode == 0 and type_all.stdout.startswith('echo is a shell builtin\n') and '/echo' in type_all.stdout,
+            'type -a treated -a as a command name')
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
