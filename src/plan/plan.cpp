@@ -21,7 +21,9 @@ bool assignment_name(std::string_view value, std::string& name, std::string& ass
   if (separator == std::string_view::npos) return false;
   name = std::string(value.substr(0, separator));
   assignment = std::string(value.substr(separator + 1));
-  return expand::valid_name(name) || indexed_assignment_name(name);
+  std::string_view base = name;
+  if (!base.empty() && base.back() == '+') base.remove_suffix(1);
+  return expand::valid_name(base) || indexed_assignment_name(base);
 }
 
 std::string json_escape(std::string_view value) {
@@ -146,7 +148,8 @@ bool assignment_candidate(const syntax::Word& word) {
   const std::string& text = word.parts.front().text;
   const std::size_t separator = text.find('=');
   if (separator == std::string::npos || separator == 0) return false;
-  const std::string_view candidate = std::string_view(text).substr(0, separator);
+  std::string_view candidate = std::string_view(text).substr(0, separator);
+  if (!candidate.empty() && candidate.back() == '+') candidate.remove_suffix(1);
   return expand::valid_name(candidate) || indexed_assignment_name(candidate);
 }
 }  // namespace
