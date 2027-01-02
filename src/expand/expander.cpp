@@ -994,7 +994,17 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
         if (evaluate_arithmetic(sub, idx, const_cast<ShellState*>(&state_))) {
           subscript_numeric = true;
           subscript_index = idx;
-          current = state_.get_array_element(var_name, static_cast<std::size_t>(idx));
+          if (idx < 0) {
+            const auto length = static_cast<long long>(state_.array_length(var_name));
+            idx += length;
+          }
+          if (idx < 0) {
+            current.clear();
+            defined = state_.is_array(var_name);
+          } else {
+            current = state_.get_array_element(var_name, static_cast<std::size_t>(idx));
+            defined = !current.empty() || state_.is_array(var_name);
+          }
           defined = !current.empty() || state_.is_array(var_name);
         } else {
           current = state_.get_assoc_element(var_name, sub);
