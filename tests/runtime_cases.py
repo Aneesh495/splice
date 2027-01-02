@@ -830,6 +830,20 @@ def main() -> int:
             array_mismatches.append((command, actual.stdout, expected.stdout))
     require(not array_mismatches, f"quoted array expansion differs from bash: {array_mismatches}")
 
+    indexed_cases = [
+        'arr[0]=a; printf "%s\n" "${arr[0]}"',
+        'arr=(a b); arr[1]=z; printf "%s\n" "${arr[1]}"',
+        'arr[1]="a b"; printf "<%s>\n" "${arr[1]}"',
+        'i=2; arr[i]=q; printf "%s\n" "${arr[2]}"',
+    ]
+    indexed_mismatches = []
+    for command in indexed_cases:
+        expected = subprocess.run(["bash", "--noprofile", "--norc", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
+            indexed_mismatches.append((command, actual.stdout, expected.stdout))
+    require(not indexed_mismatches, f"indexed array assignment differs from bash: {indexed_mismatches}")
 
     slice_cases = [
         'arr=(a b c d); printf "%s\n" "${arr[@]:1:2}"',
