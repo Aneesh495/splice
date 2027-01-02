@@ -379,7 +379,25 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
     const auto& [name, value] = command.assignments[i];
     const auto array = command.array_initializers.find(i);
     if (array != command.array_initializers.end()) {
-      if (!state_.set_array(name, array->second)) return readonly_assignment_failed();
+      if (!name.empty() && name.back() == '+') {
+        const std::string base = name.substr(0, name.size() - 1);
+        std::vector<std::string> values;
+        if (const auto* arr = state_.get_array(base)) values = *arr;
+        values.insert(values.end(), array->second.begin(), array->second.end());
+        if (!state_.set_array(base, std::move(values))) return readonly_assignment_failed();
+      } else if (!state_.set_array(name, array->second)) {
+        return readonly_assignment_failed();
+      }
+    } else if (!name.empty() && name.back() == '+' && !value.empty()) {
+      const std::string base = name.substr(0, name.size() - 1);
+      if (state_.is_array(base)) {
+        std::vector<std::string> values;
+        if (const auto* arr = state_.get_array(base)) values = *arr;
+        values.push_back(value);
+        if (!state_.set_array(base, std::move(values))) return readonly_assignment_failed();
+      } else {
+        if (!state_.set(base, state_.value(base) + value)) return readonly_assignment_failed();
+      }
     } else {
       const std::size_t open = name.find('[');
       if (open != std::string::npos && open > 0 && name.back() == ']' &&
