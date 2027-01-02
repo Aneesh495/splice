@@ -29,6 +29,15 @@ std::vector<std::string> split_path_segments(std::string_view path) {
   return segments;
 }
 
+std::string literal_segment(std::string_view pattern) {
+  std::string value;
+  for (std::size_t i = 0; i < pattern.size(); ++i) {
+    if (pattern[i] == '\\' && i + 1 < pattern.size()) ++i;
+    value.push_back(pattern[i]);
+  }
+  return value;
+}
+
 bool is_directory(const std::string& path) {
   struct stat st{};
   if (stat(path.c_str(), &st) != 0) return false;
@@ -146,7 +155,7 @@ void PathGlobber::expand_recursive(std::string_view current_dir,
   }
 
   if (!Pattern::is_pattern(segment)) {
-    const std::string next_path = join_paths(current_dir, segment);
+    const std::string next_path = join_paths(current_dir, literal_segment(segment));
     if (segment_index + 1 == segments.size()) {
       struct stat st{};
       if (stat(next_path.c_str(), &st) == 0) {
@@ -201,6 +210,7 @@ GlobResult PathGlobber::expand(std::string_view pattern_str) const {
     }
     result.matches.push_back(std::string(pattern_str));
   } else {
+    result.matched = true;
     std::sort(result.matches.begin(), result.matches.end());
     result.matches.erase(std::unique(result.matches.begin(), result.matches.end()), result.matches.end());
   }

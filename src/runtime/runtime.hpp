@@ -68,7 +68,8 @@ class Runtime {
   [[nodiscard]] int apply_parent_redirections(const std::vector<syntax::Redirection>& redirections,
                                               std::vector<int>& saved);
   [[nodiscard]] bool try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
-                                    int output_fd, int error_fd, pid_t group, pid_t& pid);
+                                    int output_fd, int error_fd, pid_t group, const sigset_t& child_mask,
+                                    pid_t& pid);
   [[nodiscard]] int execute_plan(const plan::ExecutionPlan& plan);
   [[nodiscard]] int execute_parent_builtin(const plan::PlannedCommand& command);
   [[nodiscard]] int launch_pipeline(const plan::ExecutionPlan& plan);
