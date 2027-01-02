@@ -845,6 +845,22 @@ def main() -> int:
             indexed_mismatches.append((command, actual.stdout, expected.stdout))
     require(not indexed_mismatches, f"indexed array assignment differs from bash: {indexed_mismatches}")
 
+    slice_cases = [
+        'arr=(a b c d); printf "%s\n" "${arr[@]:1:2}"',
+        'arr=(a b c d); printf "<%s>" "${arr[@]:1:2}"; echo',
+        'arr=("a b" c d); printf "<%s>" "${arr[@]:0:2}"; echo',
+        'arr=(a b c d); printf "<%s>" "${arr[@]: -2}"; echo',
+        'arr=(a b c d); printf "<%s>" "${arr[*]:1:2}"; echo',
+    ]
+    slice_mismatches = []
+    for command in slice_cases:
+        expected = subprocess.run(["bash", "--noprofile", "--norc", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
+            slice_mismatches.append((command, actual.stdout, expected.stdout))
+    require(not slice_mismatches, f"array slice differs from bash: {slice_mismatches}")
+
     print(f"POSIX bracket case mismatches: {len(mismatches)}/{len(bracket_cases)}")
     require(not mismatches, f"bracket atom parsing differs from shell oracle: {mismatches}")
     return 0

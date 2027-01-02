@@ -1191,6 +1191,49 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     }
   }
 
+  if (subscript_all && expr_cursor < expression.size()) {
+    const std::string_view suffix = expression.substr(expr_cursor);
+    if (suffix.starts_with(":") && suffix.size() > 1 && suffix[1] != '-' && suffix[1] != '=' &&
+        suffix[1] != '?' && suffix[1] != '+') {
+      const auto* arr = state_.get_array(var_name);
+      std::vector<std::string> values;
+      if (arr != nullptr) values = *arr;
+      else if (state_.is_set(var_name)) values.push_back(state_.value(var_name));
+      const std::string_view sub = suffix.substr(1);
+      const std::size_t colon2 = sub.find(':');
+      long long offset = 0;
+      long long length = -1;
+      const bool length_given = colon2 != std::string_view::npos;
+      if (length_given) {
+        evaluate_arithmetic(sub.substr(0, colon2), offset, const_cast<ShellState*>(&state_));
+        evaluate_arithmetic(sub.substr(colon2 + 1), length, const_cast<ShellState*>(&state_));
+      } else {
+        evaluate_arithmetic(sub, offset, const_cast<ShellState*>(&state_));
+      }
+      const long long count = static_cast<long long>(values.size());
+      if (offset < 0) offset = count + offset;
+      if (offset < 0) return {};
+      if (offset > count) offset = count;
+      long long end_index = count;
+      if (length_given) {
+        if (length < 0) {
+          error = "substring expression < 0";
+          return {};
+        }
+        end_index = offset + length;
+        if (end_index > count) end_index = count;
+      }
+      std::vector<std::string> sliced;
+      for (long long i = offset; i < end_index; ++i) sliced.push_back(values[static_cast<std::size_t>(i)]);
+      std::string separator = " ";
+      if (state_.is_set("IFS")) {
+        const std::string ifs = state_.value("IFS");
+        separator = ifs.empty() ? "" : ifs.substr(0, 1);
+      }
+      return join_values(sliced, separator);
+    }
+  }
+
   if (expr_cursor >= expression.size()) return current;
   return current;
 }
@@ -1496,8 +1539,9 @@ std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had
 namespace {
 // Finds the next unescaped "$@" or "${@}" in double-quoted text.
 bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin, std::size_t& end,
-                    std::string& array_name) {
+                    std::string& array_name, std::string& array_slice) {
   array_name.clear();
+  array_slice.clear();
   for (std::size_t i = from; i < text.size(); ++i) {
     if (text[i] == '\\') {
       ++i;
@@ -1525,11 +1569,26 @@ bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin,
           ++cursor;
         }
         if (cursor + 3 < text.size() && text[cursor] == '[' && text[cursor + 1] == '@' &&
-            text[cursor + 2] == ']' && text[cursor + 3] == '}') {
-          begin = i;
-          end = cursor + 4;
-          array_name = std::string(text.substr(name_begin, cursor - name_begin));
-          return true;
+            text[cursor + 2] == ']') {
+          std::size_t close = cursor + 3;
+          if (close < text.size() && text[close] == '}') {
+            begin = i;
+            end = close + 1;
+            array_name = std::string(text.substr(name_begin, cursor - name_begin));
+            array_slice.clear();
+            return true;
+          }
+          if (close + 1 < text.size() && text[close] == ':' && text[close + 1] != '-' &&
+              text[close + 1] != '=' && text[close + 1] != '?' && text[close + 1] != '+') {
+            std::size_t brace = text.find('}', close + 1);
+            if (brace != std::string_view::npos) {
+              begin = i;
+              end = brace + 1;
+              array_name = std::string(text.substr(name_begin, cursor - name_begin));
+              array_slice = std::string(text.substr(close, brace - close));
+              return true;
+            }
+          }
         }
       }
     }
@@ -1557,8 +1616,9 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
     std::size_t begin = 0;
     std::size_t end = 0;
     std::string array_name;
+    std::string array_slice;
     if (part.kind == syntax::WordPartKind::DoubleQuoted &&
-        find_quoted_at(part.text, 0, begin, end, array_name)) {
+        find_quoted_at(part.text, 0, begin, end, array_name, array_slice)) {
       quoted_at = true;
     }
   }
@@ -1578,7 +1638,8 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
         std::size_t end = 0;
         bool saw_at = false;
         std::string array_name;
-        while (find_quoted_at(part.text, cursor, begin, end, array_name)) {
+        std::string array_slice;
+        while (find_quoted_at(part.text, cursor, begin, end, array_name, array_slice)) {
           saw_at = true;
           if (begin > cursor) {
             other_quoted = true;
@@ -1592,6 +1653,36 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
             values = *arr;
           } else if (state_.is_set(array_name)) {
             values.push_back(state_.value(array_name));
+          }
+          if (!array_slice.empty() && array_slice.front() == ':') {
+            const std::string_view sub = std::string_view(array_slice).substr(1);
+            const std::size_t colon2 = sub.find(':');
+            long long offset = 0;
+            long long length = -1;
+            const bool length_given = colon2 != std::string_view::npos;
+            if (length_given) {
+              evaluate_arithmetic(sub.substr(0, colon2), offset, const_cast<ShellState*>(&state_));
+              evaluate_arithmetic(sub.substr(colon2 + 1), length, const_cast<ShellState*>(&state_));
+            } else {
+              evaluate_arithmetic(sub, offset, const_cast<ShellState*>(&state_));
+            }
+            const long long count = static_cast<long long>(values.size());
+            if (offset < 0) offset = count + offset;
+            std::vector<std::string> sliced;
+            if (offset >= 0) {
+              if (offset > count) offset = count;
+              long long end_index = count;
+              if (length_given && length >= 0) {
+                end_index = offset + length;
+                if (end_index > count) end_index = count;
+              }
+              if (!length_given || length >= 0) {
+                for (long long i = offset; i < end_index; ++i) {
+                  sliced.push_back(values[static_cast<std::size_t>(i)]);
+                }
+              }
+            }
+            values = std::move(sliced);
           }
           if (!values.empty()) {
             fields.back() += values.front();
