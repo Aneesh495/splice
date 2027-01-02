@@ -351,11 +351,21 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
           numeric_error = true;
         }
         std::string val_str = std::to_string(val);
+        if (precision == 0 && val == 0) val_str.clear();
+        if (precision > 0) {
+          std::string digits = val_str;
+          const bool negative = !digits.empty() && digits.front() == '-';
+          if (negative) digits.erase(digits.begin());
+          if (static_cast<int>(digits.size()) < precision) {
+            digits.insert(0, static_cast<std::size_t>(precision) - digits.size(), '0');
+          }
+          val_str = negative ? "-" + digits : digits;
+        }
         if (val >= 0 && flags.find('+') != std::string::npos) val_str.insert(0, "+");
         else if (val >= 0 && flags.find(' ') != std::string::npos) val_str.insert(0, " ");
         if (width > 0 && static_cast<int>(val_str.size()) < width) {
           const std::size_t pad = static_cast<std::size_t>(width) - val_str.size();
-          if (flags.find('0') != std::string::npos) val_str.insert(val < 0 ? 1 : 0, pad, '0');
+          if (precision < 0 && flags.find('0') != std::string::npos) val_str.insert((!val_str.empty() && (val_str.front()=='-' || val_str.front()=='+' || val_str.front()==' ')) ? 1 : 0, pad, '0');
           else if (flags.find('-') != std::string::npos) val_str.append(pad, ' ');
           else val_str.insert(0, pad, ' ');
         }
@@ -386,7 +396,23 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
           if (flags.find('#') != std::string::npos && val != 0) ss << "0X";
           ss << std::hex << std::uppercase << val;
         }
-        output += ss.str();
+        std::string val_str = ss.str();
+        std::size_t prefix = 0;
+        if (val_str.starts_with("0x") || val_str.starts_with("0X")) prefix = 2;
+        if (precision == 0 && val == 0) val_str.clear();
+        else if (precision > 0) {
+          const std::size_t digits = val_str.size() - prefix;
+          if (static_cast<int>(digits) < precision) {
+            val_str.insert(prefix, static_cast<std::size_t>(precision) - digits, '0');
+          }
+        }
+        if (width > 0 && static_cast<int>(val_str.size()) < width) {
+          const std::size_t pad = static_cast<std::size_t>(width) - val_str.size();
+          if (flags.find('-') != std::string::npos) val_str.append(pad, ' ');
+          else if (precision < 0 && flags.find('0') != std::string::npos) val_str.insert(0, pad, '0');
+          else val_str.insert(0, pad, ' ');
+        }
+        output += val_str;
       } else if (specifier == 'f' || specifier == 'F' || specifier == 'e' || specifier == 'E' ||
                  specifier == 'g' || specifier == 'G') {
         // Floating-point conversions follow the C printf rules for flags, width, and precision.
