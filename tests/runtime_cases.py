@@ -747,6 +747,34 @@ def main() -> int:
                     f"quote/glob boundary differs from POSIX shell: {command!r}: "
                     f"actual {observed.stdout!r} expected {expected.stdout!r}")
         print("mixed quote and glob boundary: 9 process oracle controls")
+
+    bracket_cases = [
+        "case 7 in [[:digit:]]) echo yes;; *) echo no;; esac",
+        "case x in [[:digit:]]) echo yes;; *) echo no;; esac",
+        "case x in [![:digit:]]) echo yes;; *) echo no;; esac",
+        "case Q in [[:alpha:][:digit:]]) echo yes;; *) echo no;; esac",
+        "case 8 in [[:alpha:][:digit:]]) echo yes;; *) echo no;; esac",
+        "case _ in [[:alpha:][:digit:]]) echo yes;; *) echo no;; esac",
+        "case ']' in []]) echo yes;; *) echo no;; esac",
+        "case ' ' in [[:blank:]]) echo yes;; *) echo no;; esac",
+        "case '!' in [[:graph:]]) echo yes;; *) echo no;; esac",
+        "case a in [[:digit:]a]) echo yes;; *) echo no;; esac",
+    ]
+    mismatches = []
+    for command in bracket_cases:
+        expected = subprocess.run(["/bin/sh", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout, actual.stderr) != (
+                expected.returncode, expected.stdout, expected.stderr):
+            mismatches.append((command, actual.stdout, expected.stdout))
+    # Conditional delimiters still work as standalone words; a bracket
+    # atom inside a pattern must not become the conditional closing token.
+    conditional = run('[[ 7 == [[:digit:]] ]]; printf "%s\\n" "$?"; [[ x == [[:digit:]] ]]; printf "%s\\n" "$?"')
+    require(conditional.returncode == 0 and conditional.stdout == "0\n1\n",
+            f"conditional markers and class atoms were not kept distinct: {conditional}")
+    print(f"POSIX bracket case mismatches: {len(mismatches)}/{len(bracket_cases)}")
+    require(not mismatches, f"bracket atom parsing differs from shell oracle: {mismatches}")
     return 0
 
 
