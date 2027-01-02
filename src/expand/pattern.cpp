@@ -73,6 +73,10 @@ std::vector<std::string> Pattern::split_alternatives(std::string_view sub_patter
       ++i;
       continue;
     }
+    if (sub_patterns[i] == '[') {
+      const auto close = bracket_close(sub_patterns, i);
+      if (close != std::string_view::npos) { i = close; continue; }
+    }
     if (sub_patterns[i] == '(') {
       ++paren_depth;
     } else if (sub_patterns[i] == ')' && paren_depth > 0) {
@@ -96,72 +100,37 @@ bool Pattern::match_bracket(std::string_view content, char ch) const {
   return fnmatch(bracket.c_str(), value.c_str(), 0) == 0;
 }
 
-bool Pattern::match_extglob(char op, std::string_view sub_patterns, std::string_view text,
-                            std::size_t& consumed) const {
+std::vector<bool> Pattern::extglob_endpoints(
+    char op, std::string_view sub_patterns, std::string_view text) const {
   const auto alts = split_alternatives(sub_patterns);
-  if (op == '@') {
-    for (const auto& alt : alts) {
-      for (std::size_t len = text.size(); len > 0; --len) {
-        if (match_internal(alt, text.substr(0, len))) {
-          consumed = len;
-          return true;
-        }
-      }
-      if (match_internal(alt, "")) {
-        consumed = 0;
-        return true;
-      }
+  const auto accepts = [&](std::string_view part) {
+    return std::any_of(alts.begin(), alts.end(), [&](const auto& alt) {
+      return match_internal(alt, part);
+    });
+  };
+  std::vector<bool> endpoints(text.size() + 1, false);
+  if (op == '@' || op == '?' || op == '!') {
+    for (std::size_t len = 0; len <= text.size(); ++len) {
+      const bool accepted = accepts(text.substr(0, len));
+      endpoints[len] = op == '!' ? !accepted : (accepted || (op == '?' && len == 0));
     }
-    return false;
+    return endpoints;
   }
-  if (op == '?') {
-    if (match_extglob('@', sub_patterns, text, consumed)) return true;
-    consumed = 0;
-    return true;
-  }
-  if (op == '+') {
-    for (const auto& alt : alts) {
-      for (std::size_t len = text.size(); len > 0; --len) {
-        if (match_internal(alt, text.substr(0, len))) {
-          std::size_t more_consumed = 0;
-          if (match_extglob('*', sub_patterns, text.substr(len), more_consumed)) {
-            consumed = len + more_consumed;
-            return true;
-          }
-          consumed = len;
-          return true;
+  // Repetition is reachability in a DAG of input offsets. Each positive
+  // matching segment gives an edge; nullable alternatives do not need
+  // zero-length cycles. A plus group accepts empty exactly if nullable.
+  if (op == '+' || op == '*') {
+    endpoints[0] = op == '*' || accepts("");
+    for (std::size_t start = 0; start < text.size(); ++start) {
+      if (start != 0 && !endpoints[start]) continue;
+      for (std::size_t end = start + 1; end <= text.size(); ++end) {
+        if (!endpoints[end] && accepts(text.substr(start, end - start))) {
+          endpoints[end] = true;
         }
       }
     }
-    return false;
   }
-  if (op == '*') {
-    std::size_t plus_len = 0;
-    if (match_extglob('+', sub_patterns, text, plus_len)) {
-      consumed = plus_len;
-      return true;
-    }
-    consumed = 0;
-    return true;
-  }
-  if (op == '!') {
-    for (std::size_t len = text.size(); len > 0; --len) {
-      bool any_match = false;
-      for (const auto& alt : alts) {
-        if (match_internal(alt, text.substr(0, len))) {
-          any_match = true;
-          break;
-        }
-      }
-      if (!any_match) {
-        consumed = len;
-        return true;
-      }
-    }
-    consumed = 0;
-    return true;
-  }
-  return false;
+  return endpoints;
 }
 
 bool Pattern::match_internal(std::string_view pat, std::string_view text) const {
@@ -182,6 +151,14 @@ bool Pattern::match_internal(std::string_view pat, std::string_view text) const 
       int depth = 1;
       std::size_t close = p + 2;
       while (close < pat.size() && depth > 0) {
+        if (pat[close] == '\\' && close + 1 < pat.size()) {
+          close += 2;
+          continue;
+        }
+        if (pat[close] == '[') {
+          const auto bracket = bracket_close(pat, close);
+          if (bracket != std::string_view::npos) { close = bracket + 1; continue; }
+        }
         if (pat[close] == '(') ++depth;
         else if (pat[close] == ')') --depth;
         ++close;
@@ -190,15 +167,10 @@ bool Pattern::match_internal(std::string_view pat, std::string_view text) const 
         const std::string_view sub_patterns = pat.substr(p + 2, close - p - 3);
         const std::string_view rest_pat = pat.substr(close);
 
-        for (std::size_t len = text.size() - t; len > 0; --len) {
-          std::size_t consumed = 0;
-          if (match_extglob(op, sub_patterns, text.substr(t, len), consumed)) {
-            if (match_internal(rest_pat, text.substr(t + consumed))) return true;
-          }
-        }
-        std::size_t zero_consumed = 0;
-        if (match_extglob(op, sub_patterns, "", zero_consumed)) {
-          if (match_internal(rest_pat, text.substr(t))) return true;
+        const auto endpoints = extglob_endpoints(op, sub_patterns, text.substr(t));
+        for (std::size_t len = text.size() - t; ; --len) {
+          if (endpoints[len] && match_internal(rest_pat, text.substr(t + len))) return true;
+          if (len == 0) break;
         }
         return false;
       }

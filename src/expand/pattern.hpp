@@ -27,7 +27,7 @@ class Pattern {
  private:
   bool match_internal(std::string_view pat, std::string_view text) const;
   bool match_bracket(std::string_view bracket_content, char ch) const;
-  bool match_extglob(char op, std::string_view sub_patterns, std::string_view text, std::size_t& consumed) const;
+  std::vector<bool> extglob_endpoints(char op, std::string_view sub_patterns, std::string_view text) const;
   std::vector<std::string> split_alternatives(std::string_view sub_patterns) const;
 
   std::string pattern_;
