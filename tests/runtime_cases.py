@@ -105,6 +105,20 @@ def main() -> int:
                 f"parameter replacement oracle differs: {command!r}: "
                 f"actual={actual.stdout!r}/{actual.stderr!r}; expected={expected.stdout!r}/{expected.stderr!r}")
 
+    nested_replacement_cases = [
+        r'''x='a/b a/b'; unset p; printf '<%s>\n' "${x//${p:-a/b}/X}"''',
+        r'''x='a/b a/b'; unset p q; printf '<%s>\n' "${x/${p:-${q:-a/b}}/Y}"''',
+        r'''x='a/b a/b'; printf '<%s>\n' "${x//$(printf a/b)/Z}"''',
+        r'''x='a/b'; unset p; printf '<%s>\n' "${x/${p:-a/b}/${p:-c/d}}"''',
+    ]
+    failures = []
+    for command in nested_replacement_cases:
+        expected = subprocess.run(["bash", "-c", command], text=True, capture_output=True, timeout=5)
+        actual = run(command)
+        if (actual.returncode, actual.stdout, actual.stderr) != (expected.returncode, expected.stdout, expected.stderr):
+            failures.append((command, actual.stdout, actual.stderr, expected.stdout, expected.stderr))
+    require(not failures, f"nested replacement delimiter oracle differs: {failures!r}")
+
     substitution = run('printf "result=%s\\n" "$(printf inner)"')
     require(substitution.returncode == 0 and substitution.stdout == "result=inner\n", "command substitution failed")
 

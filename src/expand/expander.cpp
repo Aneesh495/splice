@@ -1077,18 +1077,53 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     if (operation_view.starts_with("/")) {
       const bool all = operation_view.starts_with("//");
       const std::string_view rest = operation_view.substr(all ? 2 : 1);
-      // Split only at an unquoted, unescaped operand delimiter.
+      // Skip nested parameter, command and arithmetic expansions. Quotes
+      // belong to their own nesting level, so an inner slash cannot become
+      // the outer pattern/replacement delimiter.
+      struct OperandFrame {
+        char close;
+        char quote;
+      };
+      std::vector<OperandFrame> frames{{'\0', '\0'}};
       std::size_t slash2 = std::string_view::npos;
-      char quote = '\0';
       for (std::size_t k = 0; k < rest.size(); ++k) {
         const char c = rest[k];
-        if (c == '\\' && quote != '\'' && k + 1 < rest.size()) { ++k; continue; }
-        if (quote != '\0') {
-          if (c == quote) quote = '\0';
+        const char quote = frames.back().quote;
+        if (c == '\\' && quote != '\'' && k + 1 < rest.size()) {
+          ++k;
           continue;
         }
-        if (c == '\'' || c == '"') { quote = c; continue; }
-        if (c == '/') { slash2 = k; break; }
+        if (quote == '\'') {
+          if (c == quote) frames.back().quote = '\0';
+          continue;
+        }
+        if (c == '$' && k + 1 < rest.size() &&
+            (rest[k + 1] == '{' || rest[k + 1] == '(')) {
+          const char open = rest[++k];
+          frames.push_back(OperandFrame{open == '{' ? '}' : ')', '\0'});
+          continue;
+        }
+        if (quote != '\0') {
+          if (c == quote) frames.back().quote = '\0';
+          continue;
+        }
+        if (c == '\'' || c == '"') {
+          frames.back().quote = c;
+          continue;
+        }
+        if (frames.size() > 1) {
+          const char close = frames.back().close;
+          if (c == close) {
+            frames.pop_back();
+          } else if ((close == ')' && c == '(') || (close == '}' && c == '{')) {
+            frames.push_back(OperandFrame{close, '\0'});
+          }
+          continue;
+        }
+        if (c == '/') {
+          slash2 = k;
+          break;
+        }
       }
       const std::string_view raw_pattern = slash2 == std::string_view::npos ? rest : rest.substr(0, slash2);
       const char anchor = !raw_pattern.empty() && (raw_pattern.front() == '#' || raw_pattern.front() == '%')
