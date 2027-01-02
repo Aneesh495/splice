@@ -609,6 +609,9 @@ def main() -> int:
     require(export_p.returncode == 0 and "EXPORT_P_PROBE=listed" in export_p.stdout and export_p.stderr == "",
             "export -p rejected the listing option")
 
+    set_o = run('set -o')
+    require(set_o.returncode == 0 and 'errexit' in set_o.stdout and 'pipefail' in set_o.stdout,
+            'set -o did not list shell options')
     echo_escape = run("echo -e 'a\\tb'; echo -ne hi")
     require(echo_escape.returncode == 0 and echo_escape.stdout == 'a\tb\nhi',
             'echo -e printed the option instead of interpreting escapes')
