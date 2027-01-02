@@ -957,6 +957,9 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
   std::string var_name;
   std::string current;
   bool is_subscripted = false;
+  bool subscript_all = false;
+  bool subscript_numeric = false;
+  long long subscript_index = 0;
   std::size_t expr_cursor = 0;
 
   const std::size_t bracket_pos = expression.find('[');
@@ -976,6 +979,7 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       is_subscripted = true;
       expr_cursor = close_bracket + 1;
       if (sub == "@" || sub == "*") {
+        subscript_all = true;
         const auto* arr = state_.get_array(var_name);
         if (arr != nullptr) {
           const std::string ifs = state_.value("IFS");
@@ -988,6 +992,8 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       } else {
         long long idx = 0;
         if (evaluate_arithmetic(sub, idx, const_cast<ShellState*>(&state_))) {
+          subscript_numeric = true;
+          subscript_index = idx;
           current = state_.get_array_element(var_name, static_cast<std::size_t>(idx));
           defined = !current.empty() || state_.is_array(var_name);
         } else {
@@ -998,7 +1004,8 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     }
   }
 
-  if (!is_subscripted) {
+  const bool element_operator = is_subscripted && !subscript_all && expr_cursor < expression.size();
+  if (!is_subscripted || element_operator) {
     std::string_view name_view = expression;
     std::string_view operation_view;
     // The operator begins immediately after the parameter name. Searching the
@@ -1014,14 +1021,18 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       operation_view = expression.substr(name_length);
     }
 
-    if (!valid_name(name_view)) {
-      error = "malformed parameter expansion name";
-      return {};
+    if (element_operator) {
+      operation_view = expression.substr(expr_cursor);
+    } else {
+      if (!valid_name(name_view)) {
+        error = "malformed parameter expansion name";
+        return {};
+      }
+      var_name = std::string(name_view);
+      const auto* variable = state_.find(var_name);
+      defined = variable != nullptr;
+      current = variable == nullptr ? std::string{} : variable->value;
     }
-    var_name = std::string(name_view);
-    const auto* variable = state_.find(var_name);
-    defined = variable != nullptr;
-    current = variable == nullptr ? std::string{} : variable->value;
 
     if (operation_view.empty()) {
       if (!defined && state_.option(ShellOption::Nounset)) {
@@ -1066,18 +1077,53 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     if (operation_view.starts_with("/")) {
       const bool all = operation_view.starts_with("//");
       const std::string_view rest = operation_view.substr(all ? 2 : 1);
-      // Split only at an unquoted, unescaped operand delimiter.
+      // Skip nested parameter, command and arithmetic expansions. Quotes
+      // belong to their own nesting level, so an inner slash cannot become
+      // the outer pattern/replacement delimiter.
+      struct OperandFrame {
+        char close;
+        char quote;
+      };
+      std::vector<OperandFrame> frames{{'\0', '\0'}};
       std::size_t slash2 = std::string_view::npos;
-      char quote = '\0';
       for (std::size_t k = 0; k < rest.size(); ++k) {
         const char c = rest[k];
-        if (c == '\\' && quote != '\'' && k + 1 < rest.size()) { ++k; continue; }
-        if (quote != '\0') {
-          if (c == quote) quote = '\0';
+        const char quote = frames.back().quote;
+        if (c == '\\' && quote != '\'' && k + 1 < rest.size()) {
+          ++k;
           continue;
         }
-        if (c == '\'' || c == '"') { quote = c; continue; }
-        if (c == '/') { slash2 = k; break; }
+        if (quote == '\'') {
+          if (c == quote) frames.back().quote = '\0';
+          continue;
+        }
+        if (c == '$' && k + 1 < rest.size() &&
+            (rest[k + 1] == '{' || rest[k + 1] == '(')) {
+          const char open = rest[++k];
+          frames.push_back(OperandFrame{open == '{' ? '}' : ')', '\0'});
+          continue;
+        }
+        if (quote != '\0') {
+          if (c == quote) frames.back().quote = '\0';
+          continue;
+        }
+        if (c == '\'' || c == '"') {
+          frames.back().quote = c;
+          continue;
+        }
+        if (frames.size() > 1) {
+          const char close = frames.back().close;
+          if (c == close) {
+            frames.pop_back();
+          } else if ((close == ')' && c == '(') || (close == '}' && c == '{')) {
+            frames.push_back(OperandFrame{close, '\0'});
+          }
+          continue;
+        }
+        if (c == '/') {
+          slash2 = k;
+          break;
+        }
       }
       const std::string_view raw_pattern = slash2 == std::string_view::npos ? rest : rest.substr(0, slash2);
       const char anchor = !raw_pattern.empty() && (raw_pattern.front() == '#' || raw_pattern.front() == '%')
@@ -1157,7 +1203,12 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       case '-': return use_operand ? operand : current;
       case '=':
         if (!use_operand) return current;
-        if (!state_.set(var_name, operand)) {
+        if (element_operator && subscript_numeric && subscript_index >= 0) {
+          if (!state_.set_array_element(var_name, static_cast<std::size_t>(subscript_index), operand)) {
+            error = "cannot assign readonly parameter: " + var_name;
+            return {};
+          }
+        } else if (!state_.set(var_name, operand)) {
           error = "cannot assign readonly parameter: " + var_name;
           return {};
         }
@@ -1172,6 +1223,49 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
       case '#': return trim_pattern(current, operand, operation_view.starts_with("##"), true);
       case '%': return trim_pattern(current, operand, operation_view.starts_with("%%"), false);
       default: error = "unsupported parameter operator"; return {};
+    }
+  }
+
+  if (subscript_all && expr_cursor < expression.size()) {
+    const std::string_view suffix = expression.substr(expr_cursor);
+    if (suffix.starts_with(":") && suffix.size() > 1 && suffix[1] != '-' && suffix[1] != '=' &&
+        suffix[1] != '?' && suffix[1] != '+') {
+      const auto* arr = state_.get_array(var_name);
+      std::vector<std::string> values;
+      if (arr != nullptr) values = *arr;
+      else if (state_.is_set(var_name)) values.push_back(state_.value(var_name));
+      const std::string_view sub = suffix.substr(1);
+      const std::size_t colon2 = sub.find(':');
+      long long offset = 0;
+      long long length = -1;
+      const bool length_given = colon2 != std::string_view::npos;
+      if (length_given) {
+        evaluate_arithmetic(sub.substr(0, colon2), offset, const_cast<ShellState*>(&state_));
+        evaluate_arithmetic(sub.substr(colon2 + 1), length, const_cast<ShellState*>(&state_));
+      } else {
+        evaluate_arithmetic(sub, offset, const_cast<ShellState*>(&state_));
+      }
+      const long long count = static_cast<long long>(values.size());
+      if (offset < 0) offset = count + offset;
+      if (offset < 0) return {};
+      if (offset > count) offset = count;
+      long long end_index = count;
+      if (length_given) {
+        if (length < 0) {
+          error = "substring expression < 0";
+          return {};
+        }
+        end_index = offset + length;
+        if (end_index > count) end_index = count;
+      }
+      std::vector<std::string> sliced;
+      for (long long i = offset; i < end_index; ++i) sliced.push_back(values[static_cast<std::size_t>(i)]);
+      std::string separator = " ";
+      if (state_.is_set("IFS")) {
+        const std::string ifs = state_.value("IFS");
+        separator = ifs.empty() ? "" : ifs.substr(0, 1);
+      }
+      return join_values(sliced, separator);
     }
   }
 
@@ -1479,7 +1573,10 @@ std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had
 
 namespace {
 // Finds the next unescaped "$@" or "${@}" in double-quoted text.
-bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin, std::size_t& end) {
+bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin, std::size_t& end,
+                    std::string& array_name, std::string& array_slice) {
+  array_name.clear();
+  array_slice.clear();
   for (std::size_t i = from; i < text.size(); ++i) {
     if (text[i] == '\\') {
       ++i;
@@ -1495,6 +1592,40 @@ bool find_quoted_at(std::string_view text, std::size_t from, std::size_t& begin,
       begin = i;
       end = i + 4;
       return true;
+    }
+    if (text[i + 1] == '{') {
+      std::size_t cursor = i + 2;
+      if (cursor < text.size() &&
+          (std::isalpha(static_cast<unsigned char>(text[cursor])) != 0 || text[cursor] == '_')) {
+        const std::size_t name_begin = cursor;
+        ++cursor;
+        while (cursor < text.size() &&
+               (std::isalnum(static_cast<unsigned char>(text[cursor])) != 0 || text[cursor] == '_')) {
+          ++cursor;
+        }
+        if (cursor + 3 < text.size() && text[cursor] == '[' && text[cursor + 1] == '@' &&
+            text[cursor + 2] == ']') {
+          std::size_t close = cursor + 3;
+          if (close < text.size() && text[close] == '}') {
+            begin = i;
+            end = close + 1;
+            array_name = std::string(text.substr(name_begin, cursor - name_begin));
+            array_slice.clear();
+            return true;
+          }
+          if (close + 1 < text.size() && text[close] == ':' && text[close + 1] != '-' &&
+              text[close + 1] != '=' && text[close + 1] != '?' && text[close + 1] != '+') {
+            std::size_t brace = text.find('}', close + 1);
+            if (brace != std::string_view::npos) {
+              begin = i;
+              end = brace + 1;
+              array_name = std::string(text.substr(name_begin, cursor - name_begin));
+              array_slice = std::string(text.substr(close, brace - close));
+              return true;
+            }
+          }
+        }
+      }
     }
   }
   return false;
@@ -1519,8 +1650,10 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
   for (const auto& part : word.parts) {
     std::size_t begin = 0;
     std::size_t end = 0;
+    std::string array_name;
+    std::string array_slice;
     if (part.kind == syntax::WordPartKind::DoubleQuoted &&
-        find_quoted_at(part.text, 0, begin, end)) {
+        find_quoted_at(part.text, 0, begin, end, array_name, array_slice)) {
       quoted_at = true;
     }
   }
@@ -1539,17 +1672,56 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
         std::size_t begin = 0;
         std::size_t end = 0;
         bool saw_at = false;
-        while (find_quoted_at(part.text, cursor, begin, end)) {
+        std::string array_name;
+        std::string array_slice;
+        while (find_quoted_at(part.text, cursor, begin, end, array_name, array_slice)) {
           saw_at = true;
           if (begin > cursor) {
             other_quoted = true;
             append_text(expand_fragment(std::string_view(part.text).substr(cursor, begin - cursor), true,
                                        had_unquoted, had_quoted, result.error, nullptr));
           }
-          const auto& positional = state_.positional;
-          if (!positional.empty()) {
-            fields.back() += positional.front();
-            for (std::size_t i = 1; i < positional.size(); ++i) fields.push_back(positional[i]);
+          std::vector<std::string> values;
+          if (array_name.empty()) {
+            values = state_.positional;
+          } else if (const auto* arr = state_.get_array(array_name)) {
+            values = *arr;
+          } else if (state_.is_set(array_name)) {
+            values.push_back(state_.value(array_name));
+          }
+          if (!array_slice.empty() && array_slice.front() == ':') {
+            const std::string_view sub = std::string_view(array_slice).substr(1);
+            const std::size_t colon2 = sub.find(':');
+            long long offset = 0;
+            long long length = -1;
+            const bool length_given = colon2 != std::string_view::npos;
+            if (length_given) {
+              evaluate_arithmetic(sub.substr(0, colon2), offset, const_cast<ShellState*>(&state_));
+              evaluate_arithmetic(sub.substr(colon2 + 1), length, const_cast<ShellState*>(&state_));
+            } else {
+              evaluate_arithmetic(sub, offset, const_cast<ShellState*>(&state_));
+            }
+            const long long count = static_cast<long long>(values.size());
+            if (offset < 0) offset = count + offset;
+            std::vector<std::string> sliced;
+            if (offset >= 0) {
+              if (offset > count) offset = count;
+              long long end_index = count;
+              if (length_given && length >= 0) {
+                end_index = offset + length;
+                if (end_index > count) end_index = count;
+              }
+              if (!length_given || length >= 0) {
+                for (long long i = offset; i < end_index; ++i) {
+                  sliced.push_back(values[static_cast<std::size_t>(i)]);
+                }
+              }
+            }
+            values = std::move(sliced);
+          }
+          if (!values.empty()) {
+            fields.back() += values.front();
+            for (std::size_t i = 1; i < values.size(); ++i) fields.push_back(values[i]);
           }
           cursor = end;
           if (!result.error.empty()) {
@@ -1584,7 +1756,7 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
         return result;
       }
     }
-    if (state_.positional.empty() && !other_quoted && fields.size() == 1 && fields.front().empty()) {
+    if (fields.size() == 1 && fields.front().empty() && !other_quoted) {
       result.saw_command_substitution = substitution_seen_;
       result.command_substitution_status = substitution_status_;
       return result;

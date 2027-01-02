@@ -3,8 +3,10 @@
 #include "syntax/lexer.hpp"
 #include "syntax/parser.hpp"
 #include "expand/pattern.hpp"
+#include "expand/expander.hpp"
 
 #include <cerrno>
+#include <iostream>
 #include <csignal>
 #include <cstring>
 #include <fcntl.h>
@@ -378,8 +380,22 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
     const auto array = command.array_initializers.find(i);
     if (array != command.array_initializers.end()) {
       if (!state_.set_array(name, array->second)) return readonly_assignment_failed();
-    } else if (!state_.set(name, value)) {
-      return readonly_assignment_failed();
+    } else {
+      const std::size_t open = name.find('[');
+      if (open != std::string::npos && open > 0 && name.back() == ']' &&
+          expand::valid_name(std::string_view(name).substr(0, open))) {
+        long long index = 0;
+        const std::string_view subscript = std::string_view(name).substr(open + 1, name.size() - open - 2);
+        if (!expand::evaluate_arithmetic(subscript, index, &state_) || index < 0) {
+          std::cerr << "splice: invalid array subscript: " << name << '\\n';
+          return 1;
+        }
+        if (!state_.set_array_element(name.substr(0, open), static_cast<std::size_t>(index), value)) {
+          return readonly_assignment_failed();
+        }
+      } else if (!state_.set(name, value)) {
+        return readonly_assignment_failed();
+      }
     }
   }
   builtins::Context context{state_, STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO, true,

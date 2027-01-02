@@ -105,7 +105,6 @@ def main() -> int:
                 f"parameter replacement oracle differs: {command!r}: "
                 f"actual={actual.stdout!r}/{actual.stderr!r}; expected={expected.stdout!r}/{expected.stderr!r}")
 
-
     nested_replacement_cases = [
         r'''x='a/b a/b'; unset p; printf '<%s>\n' "${x//${p:-a/b}/X}"''',
         r'''x='a/b a/b'; unset p q; printf '<%s>\n' "${x/${p:-${q:-a/b}}/Y}"''',
@@ -807,6 +806,75 @@ def main() -> int:
     conditional = run('[[ 7 == [[:digit:]] ]]; printf "%s\\n" "$?"; [[ x == [[:digit:]] ]]; printf "%s\\n" "$?"')
     require(conditional.returncode == 0 and conditional.stdout == "0\n1\n",
             f"conditional markers and class atoms were not kept distinct: {conditional}")
+    element_cases = [
+        'arr=(abc def ghi); printf "%s\n" "${arr[0]:1}"',
+        'arr=(abc def ghi); printf "%s\n" "${arr[0]:1:1}"',
+        'arr=(abc def ghi); printf "%s\n" "${arr[1]#d}"',
+        'arr=(abc def ghi); printf "%s\n" "${arr[1]/e/E}"',
+        'arr=(abc def ghi); printf "%s\n" "${arr[1]%f}"',
+        'arr=(abc DEF); printf "%s\n" "${arr[0]^^}"',
+        'arr=(abc); printf "%s\n" "${arr[1]:-zz}"',
+        'arr=(abc); printf "%s\n" "${arr[1]:=zz}"; printf "<%s>\n" "${arr[1]}"',
+    ]
+    element_mismatches = []
+    for command in element_cases:
+        expected = subprocess.run(["bash", "--noprofile", "--norc", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
+            element_mismatches.append((command, actual.stdout, expected.stdout))
+    require(not element_mismatches, f"array element operators differ from bash: {element_mismatches}")
+
+    array_cases = [
+        'arr=(aa bb cc); printf "<%s>" "${arr[@]}"; echo',
+        'arr=("a b" c); printf "<%s>" "${arr[@]}"; echo',
+        'arr=(aa bb); printf "x<%s>" "${arr[@]}"; echo',
+        'arr=(aa bb); printf "<%s>x" "${arr[@]}"; echo',
+        'arr=(); printf "<%s>" "${arr[@]}"; echo end',
+        'arr=(a "" b); printf "<%s>" "${arr[@]}"; echo',
+        'arr=(aa bb); printf "<%s>" "${arr[*]}"; echo',
+        'arr=("a b" c); x="${arr[@]}"; printf "<%s>\n" "$x"',
+    ]
+    array_mismatches = []
+    for command in array_cases:
+        expected = subprocess.run(["bash", "--noprofile", "--norc", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
+            array_mismatches.append((command, actual.stdout, expected.stdout))
+    require(not array_mismatches, f"quoted array expansion differs from bash: {array_mismatches}")
+
+    indexed_cases = [
+        'arr[0]=a; printf "%s\n" "${arr[0]}"',
+        'arr=(a b); arr[1]=z; printf "%s\n" "${arr[1]}"',
+        'arr[1]="a b"; printf "<%s>\n" "${arr[1]}"',
+        'i=2; arr[i]=q; printf "%s\n" "${arr[2]}"',
+    ]
+    indexed_mismatches = []
+    for command in indexed_cases:
+        expected = subprocess.run(["bash", "--noprofile", "--norc", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
+            indexed_mismatches.append((command, actual.stdout, expected.stdout))
+    require(not indexed_mismatches, f"indexed array assignment differs from bash: {indexed_mismatches}")
+
+    slice_cases = [
+        'arr=(a b c d); printf "%s\n" "${arr[@]:1:2}"',
+        'arr=(a b c d); printf "<%s>" "${arr[@]:1:2}"; echo',
+        'arr=("a b" c d); printf "<%s>" "${arr[@]:0:2}"; echo',
+        'arr=(a b c d); printf "<%s>" "${arr[@]: -2}"; echo',
+        'arr=(a b c d); printf "<%s>" "${arr[*]:1:2}"; echo',
+    ]
+    slice_mismatches = []
+    for command in slice_cases:
+        expected = subprocess.run(["bash", "--noprofile", "--norc", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
+            slice_mismatches.append((command, actual.stdout, expected.stdout))
+    require(not slice_mismatches, f"array slice differs from bash: {slice_mismatches}")
+
     print(f"POSIX bracket case mismatches: {len(mismatches)}/{len(bracket_cases)}")
     require(not mismatches, f"bracket atom parsing differs from shell oracle: {mismatches}")
     return 0
