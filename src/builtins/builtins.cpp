@@ -454,6 +454,10 @@ int run_printf(const std::vector<std::string>& argv, Context& context) {
 }
 
 int run_export(const std::vector<std::string>& argv, Context& context) {
+  if (argv.size() == 2 && argv[1] == "-p") {
+    for (const auto& value : context.state.environment()) write_all(context.output_fd, value + "\n");
+    return 0;
+  }
   for (std::size_t index = 1; index < argv.size(); ++index) {
     const std::string& value = argv[index];
     const std::size_t separator = value.find('=');
