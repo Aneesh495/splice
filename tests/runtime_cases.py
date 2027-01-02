@@ -616,6 +616,10 @@ def main() -> int:
     require(echo_escape.returncode == 0 and echo_escape.stdout == 'a\tb\nhi',
             'echo -e printed the option instead of interpreting escapes')
 
+    type_kind = run('type -t echo; type -t ls')
+    require(type_kind.returncode == 0 and type_kind.stdout == 'builtin\nfile\n',
+            'type -t did not print the command kind')
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
