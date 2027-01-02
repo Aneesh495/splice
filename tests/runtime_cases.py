@@ -602,6 +602,10 @@ def main() -> int:
                     reader.communicate()
                 fifo.unlink()
 
+    export_p = run('EXPORT_P_PROBE=listed; export EXPORT_P_PROBE; export -p')
+    require(export_p.returncode == 0 and "EXPORT_P_PROBE=listed" in export_p.stdout and export_p.stderr == "",
+            "export -p rejected the listing option")
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
