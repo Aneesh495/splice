@@ -811,6 +811,26 @@ def main() -> int:
             element_mismatches.append((command, actual.stdout, expected.stdout))
     require(not element_mismatches, f"array element operators differ from bash: {element_mismatches}")
 
+    array_cases = [
+        'arr=(aa bb cc); printf "<%s>" "${arr[@]}"; echo',
+        'arr=("a b" c); printf "<%s>" "${arr[@]}"; echo',
+        'arr=(aa bb); printf "x<%s>" "${arr[@]}"; echo',
+        'arr=(aa bb); printf "<%s>x" "${arr[@]}"; echo',
+        'arr=(); printf "<%s>" "${arr[@]}"; echo end',
+        'arr=(a "" b); printf "<%s>" "${arr[@]}"; echo',
+        'arr=(aa bb); printf "<%s>" "${arr[*]}"; echo',
+        'arr=("a b" c); x="${arr[@]}"; printf "<%s>\n" "$x"',
+    ]
+    array_mismatches = []
+    for command in array_cases:
+        expected = subprocess.run(["bash", "--noprofile", "--norc", "-c", command], text=True,
+                                  capture_output=True, timeout=3, check=False)
+        actual = run(command)
+        if (actual.returncode, actual.stdout) != (expected.returncode, expected.stdout):
+            array_mismatches.append((command, actual.stdout, expected.stdout))
+    require(not array_mismatches, f"quoted array expansion differs from bash: {array_mismatches}")
+
+
     print(f"POSIX bracket case mismatches: {len(mismatches)}/{len(bracket_cases)}")
     require(not mismatches, f"bracket atom parsing differs from shell oracle: {mismatches}")
     return 0
