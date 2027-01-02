@@ -55,6 +55,11 @@ if(BUILD_TESTING)
   target_include_directories(splice-history-cases PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   add_test(NAME splice_history_cases COMMAND splice-history-cases ${CMAKE_CURRENT_BINARY_DIR}/history-case.txt)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_executable(splice-pattern-cases tests/pattern_cases.cpp src/expand/pattern.cpp)
+  target_link_libraries(splice-pattern-cases PRIVATE splice_options)
+  target_include_directories(splice-pattern-cases PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+  add_test(NAME splice_pattern_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/pattern_cases.py $<TARGET_FILE:splice-pattern-cases>)
   add_test(NAME splice_benchmark_protocol
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_benchmark.py)
   add_test(NAME splice_differential_cases
