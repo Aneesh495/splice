@@ -506,6 +506,12 @@ class ArithmeticParser {
     const std::string num_str(text_.substr(start, index_ - start));
     try {
       if (num_str.size() > 1 && num_str.front() == '0') {
+        for (char ch : num_str) {
+          if (ch < '0' || ch > '7') {
+            error_ = true;
+            return 0;
+          }
+        }
         return std::stoll(num_str, nullptr, 8);
       }
       return std::stoll(num_str, nullptr, 10);
