@@ -1598,24 +1598,36 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
     std::vector<std::string> nested(argv.begin() + 1, argv.end());
     result.status = context.nested(nested);
   } else if (name == "type") {
-    for (std::size_t index = 1; index < argv.size(); ++index) {
+    bool show_all = false;
+    std::size_t index = 1;
+    if (index < argv.size() && argv[index] == "-a") {
+      show_all = true;
+      ++index;
+    }
+    for (; index < argv.size(); ++index) {
       const std::string& target = argv[index];
+      bool found_any = false;
       const auto alias_it = context.state.aliases.find(target);
       if (alias_it != context.state.aliases.end()) {
         write_all(context.output_fd, target + " is an alias for " + alias_it->second + "\n");
-        continue;
+        found_any = true;
+        if (!show_all) continue;
       }
       if (is_builtin(target)) {
         write_all(context.output_fd, target + " is a shell builtin\n");
-        continue;
+        found_any = true;
+        if (!show_all) continue;
       }
       if (context.state.functions.find(target) != context.state.functions.end()) {
         write_all(context.output_fd, target + " is a function\n");
-        continue;
+        found_any = true;
+        if (!show_all) continue;
       }
-      std::string found;
       if (target.find('/') != std::string::npos) {
-        if (access(target.c_str(), X_OK) == 0) found = target;
+        if (access(target.c_str(), X_OK) == 0) {
+          write_all(context.output_fd, target + " is " + target + "\n");
+          found_any = true;
+        }
       } else {
         const std::string path = context.state.value("PATH");
         std::size_t start = 0;
@@ -1624,18 +1636,18 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
           const std::string entry = path.substr(start, separator == std::string::npos ? std::string::npos : separator - start);
           const std::string candidate = (entry.empty() ? "." : entry) + "/" + target;
           if (access(candidate.c_str(), X_OK) == 0) {
-            found = candidate;
-            break;
+            if (!show_all && found_any) break;
+            write_all(context.output_fd, target + " is " + candidate + "\n");
+            found_any = true;
+            if (!show_all) break;
           }
           if (separator == std::string::npos) break;
           start = separator + 1;
         }
       }
-      if (found.empty()) {
+      if (!found_any) {
         error(context, "type: " + target + ": not found");
         result.status = 1;
-      } else {
-        write_all(context.output_fd, target + " is " + found + "\n");
       }
     }
   } else if (name == "hash") {
