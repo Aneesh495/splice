@@ -55,12 +55,23 @@ if(BUILD_TESTING)
   target_include_directories(splice-history-cases PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   add_test(NAME splice_history_cases COMMAND splice-history-cases ${CMAKE_CURRENT_BINARY_DIR}/history-case.txt)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME splice_benchmark_protocol
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_benchmark.py)
   add_test(NAME splice_differential_cases
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/differential_cases.py)
   add_test(NAME splice_syntax_cases
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/syntax_cases.py $<TARGET_FILE:splice>)
+  add_test(NAME splice_corpus_oracle_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/corpus_oracle_cases.py)
+  add_test(NAME splice_corpus_native_subset
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/corpus_generator.py
+      --executable $<TARGET_FILE:splice> --output ${CMAKE_CURRENT_BINARY_DIR}/corpus-subset.json
+      --case single-quotes --case double-quotes --case pipeline-stdout --case heredoc-basic
+      --case subshell-isolation --case glob-star --case for-words)
   add_test(NAME splice_runtime_cases
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime_cases.py $<TARGET_FILE:splice>)
+  add_test(NAME splice_heredoc_cases
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/heredoc_cases.py $<TARGET_FILE:splice>)
   add_test(NAME splice_runtime_fault_cases
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/runtime_fault_cases.py $<TARGET_FILE:splice>)
   add_test(NAME splice_pty_cases

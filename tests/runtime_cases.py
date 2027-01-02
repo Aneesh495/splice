@@ -24,7 +24,47 @@ def require(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
+
+def check_wait_for_stopped_child() -> None:
+    # The process enters wait before its controlled child stops itself.
+    # Keep an exact PID for cleanup if the old runtime blocks until exit.
+    import signal
+
+    command = (
+        r"""python3 -c 'import os, signal, time; time.sleep(0.25); os.kill(os.getpid(), signal.SIGSTOP); raise SystemExit(23)' & """
+        r"""printf 'child:%s\n' "$!"; wait "$!"; printf 'stop:%s\n' "$?"; """
+        r"""bg %1; wait "$!"; printf 'done:%s\n' "$?" """
+    )
+    child = subprocess.Popen([str(EXECUTABLE), "-c", command], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, start_new_session=True)
+    try:
+        try:
+            out, err = child.communicate(timeout=4)
+        except subprocess.TimeoutExpired as exc:
+            raw = exc.output or b""
+            data = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+            for line in data.splitlines():
+                if line.startswith("child:") and line[6:].isdigit():
+                    try:
+                        os.kill(int(line[6:]), signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+            child.kill()
+            child.communicate(timeout=2)
+            raise AssertionError("wait did not report controlled child stop while blocked")
+        require(child.returncode == 0, f"wait/resume failed: {out!r} {err!r}")
+        lines=out.splitlines()
+        require(len(lines)==3 and lines[0].startswith("child:"), f"unexpected wait output {out!r}")
+        require(lines[1:] == [f"stop:{128 + signal.SIGSTOP}", "done:23"],
+                f"stop/resume did not preserve statuses: {out!r} {err!r}")
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait(timeout=2)
+
+
 def main() -> int:
+    check_wait_for_stopped_child()
     plain = run('printf "%s\\n" hello')
     require(plain.returncode == 0 and plain.stdout == "hello\n", "builtin printf failed")
 
@@ -74,8 +114,11 @@ def main() -> int:
     heredoc = run("cat <<EOF\nhello\nEOF\n")
     require(heredoc.returncode == 0 and heredoc.stdout == "hello\n", "here-document collection failed")
 
-    combined = run('printf err >&2 |& tr a-z A-Z')
+    combined = run("sh -c 'printf err >&2' |& tr a-z A-Z")
     require(combined.returncode == 0 and combined.stdout == "ERR" and combined.stderr == "", "|& stderr merge failed")
+    ordered = run('printf err >&2 |& tr a-z A-Z')
+    require(ordered.returncode == 0 and ordered.stdout == "" and ordered.stderr == "err",
+            "|& must duplicate stderr after explicit stdout redirection")
 
     reap_order = run("/bin/sh -c 'sleep 0.05; exit 7' | /bin/sh -c 'exit 3'")
     require(reap_order.returncode == 3, "pipeline status depended on reap order")
@@ -173,6 +216,21 @@ def main() -> int:
                         'IFS=" :"; z="a : : b:"; printf "[%s]" $z; echo; w="c "; printf "[%s]" $w""; echo')
     require(ifs_split.stdout == "[a][b]\n[a][][b]\n[a][][b]\n[c][]\n",
             "IFS field splitting produced empty or extra fields")
+
+    # An unset IFS selects default whitespace; a set empty IFS disables
+    # delimiter splitting but does not keep an implicit null argument.
+    ifs_controls = [
+        'unset IFS; x=" a  b "; set -- $x; printf "%s|%s|%s\\n" "$#" "$1" "$2"',
+        'IFS=; x=" a  b "; set -- $x; printf "%s|%s\\n" "$#" "$1"',
+        'unset IFS; x="a:b"; set -- $x; printf "%s|%s\\n" "$#" "$1"',
+        'IFS=; x=; set -- $x; printf "%s\\n" "$#"; set -- "$x"; printf "%s\\n" "$#"',
+    ]
+    for script in ifs_controls:
+        reference = subprocess.run(["/bin/sh", "-c", script], text=True, capture_output=True, check=False)
+        observed = run(script)
+        require((observed.returncode, observed.stdout, observed.stderr) ==
+                (reference.returncode, reference.stdout, reference.stderr),
+                f"IFS control differs from POSIX shell: {script}: {observed.stdout!r} versus {reference.stdout!r}")
 
     arithmetic_dollar = run('n=4; echo $(( $n + 1 )); set -- a b; echo $(( $# )); '
                             'false; echo $(( $? )); n=4; echo $(( ${n} + 1 )); echo $(( $(echo 6) + 1 ))')
@@ -480,6 +538,58 @@ def main() -> int:
     require(printf_star.returncode == 0 and printf_star.stdout == "  hi|ab\n",
             "printf rejected a star width or precision")
 
+    with tempfile.TemporaryDirectory() as folder:
+        root = pathlib.Path(folder)
+        for command in ('printf "%s" fresh', '/bin/echo fresh'):
+            target = root / "out"
+            target.write_text("original")
+            denied = run(f"set -o noclobber; {command} >out", cwd=root)
+            require(denied.returncode != 0 and target.read_text() == "original",
+                    "noclobber ordinary output overwrote an existing regular file")
+            forced = run(f"set -o noclobber; {command} >|out", cwd=root)
+            expected = "fresh" if command.startswith("printf") else "fresh\n"
+            require(forced.returncode == 0 and target.read_text() == expected,
+                    "explicit >| failed to override noclobber")
+            appended = run('set -o noclobber; printf "%s" tail >>out', cwd=root)
+            require(appended.returncode == 0 and target.read_text() == expected + "tail",
+                    "noclobber interfered with append")
+            copied = run('set -o noclobber; /bin/cat <out', cwd=root)
+            require(copied.returncode == 0 and copied.stdout == expected + "tail",
+                    "noclobber interfered with input")
+            target.unlink()
+            created = run(f"set -o noclobber; {command} >out", cwd=root)
+            require(created.returncode == 0 and target.read_text() == expected,
+                    "noclobber ordinary output failed to create a fresh file")
+
+            # Existing nonregular files are not clobbered by writing to them.
+            null = run(f"set -o noclobber; {command} >/dev/null", cwd=root)
+            require(null.returncode == 0, "noclobber rejected an existing character device")
+            link = root / "redirect-link"
+            link.symlink_to(target)
+            denied_link = run(f"set -o noclobber; {command} >redirect-link", cwd=root)
+            require(denied_link.returncode != 0 and target.read_text() == expected,
+                    "noclobber followed a link and modified a regular file")
+            link.unlink()
+            link.symlink_to("/dev/null")
+            device_link = run(f"set -o noclobber; {command} >redirect-link", cwd=root)
+            require(device_link.returncode == 0, "noclobber rejected a link to a nonregular file")
+            link.unlink()
+
+            fifo = root / "output-fifo"
+            os.mkfifo(fifo)
+            reader = subprocess.Popen(["/bin/cat", str(fifo)], stdout=subprocess.PIPE, text=True)
+            try:
+                writer = subprocess.run([str(EXECUTABLE), "-c", f"set -o noclobber; {command} >output-fifo"],
+                                        cwd=root, text=True, capture_output=True, timeout=3, check=False)
+                require(writer.returncode == 0, "noclobber rejected an existing FIFO")
+                result, _ = reader.communicate(timeout=3)
+                require(result == expected and reader.returncode == 0, "FIFO output was not preserved")
+            finally:
+                if reader.poll() is None:
+                    reader.kill()
+                    reader.communicate()
+                fifo.unlink()
+
     print("runtime cases passed")
 
     printf_plus = run('printf "%+d\n" 3')
@@ -496,6 +606,117 @@ def main() -> int:
     require(printf_b_stop.returncode == 0 and printf_b_stop.stdout == "a",
             "printf %b did not stop at backslash-c")
 
+    # The launcher may temporarily block SIGCHLD in the parent. An exec'ed
+    # program must receive the original mask, including every pipeline stage.
+    import shlex
+    probe = shlex.quote("import signal; print(int(signal.SIGCHLD in signal.pthread_sigmask(signal.SIG_BLOCK, [])))")
+    external = shlex.quote(sys.executable) + " -c " + probe
+    plain = run(external)
+    piped = run(external + " | /bin/cat")
+    right = run("/bin/true | " + external)
+    require(plain.returncode == 0 and plain.stdout == "0\n",
+            "standalone spawn changed the original SIGCHLD mask")
+    require(piped.returncode == 0 and piped.stdout == "0\n",
+            "fast pipeline spawn inherited the launcher's blocked SIGCHLD")
+    require(right.returncode == 0 and right.stdout == "0\n",
+            "right pipeline stage inherited the launcher's blocked SIGCHLD")
+    print("child signal mask preserved for standalone and both pipeline stages")
+
+    # Braces are reserved in command/list positions, not lexical operators.
+    with tempfile.TemporaryDirectory(prefix="splice-brace-oracle-") as folder:
+        root = pathlib.Path(folder)
+        reference = root / "reference"
+        candidate = root / "candidate"
+        reference.mkdir()
+        candidate.mkdir()
+        valid = [
+            r'printf "<%s>\n" foo} { } foo{ }bar "}" \{',
+            r'{ printf "<%s>\n" } {; }; printf done',
+            r'f() { { printf "<%s>\n" foo} { }; }; }; f',
+            r'for v in { }; do printf "<%s>\n" "$v"; done',
+            r'printf data >}; cat <}; printf other >{; cat <{',
+            r'{ printf "<%s>\n" {1}; }',
+        ]
+        for command in valid:
+            expected = subprocess.run(["/bin/sh", "-c", command], text=True,
+                                      capture_output=True, cwd=reference, timeout=3, check=False)
+            actual = run(command, cwd=candidate)
+            require(expected.returncode == 0 and
+                    (actual.returncode, actual.stdout, actual.stderr) ==
+                    (expected.returncode, expected.stdout, expected.stderr),
+                    f"brace word oracle mismatch: {command!r}: actual {actual}, reference {expected}")
+        for command in ("{ printf x }", "{ (printf x) }", "{ }", "}", "{ printf x; } }"):
+            expected = subprocess.run(["/bin/sh", "-n", "-c", command], text=True,
+                                      capture_output=True, timeout=3, check=False)
+            actual = subprocess.run([str(EXECUTABLE), "-n", "-c", command], text=True,
+                                    capture_output=True, timeout=3, check=False)
+            require((actual.returncode == 0) == (expected.returncode == 0),
+                    f"brace syntax oracle mismatch: {command!r}: actual {actual}, reference {expected}")
+        print("brace word and group boundary: 6 process and 5 syntax oracle controls")
+
+    # A bang is a reserved word at a command boundary, not a lexical separator.
+    with tempfile.TemporaryDirectory(prefix="splice-bang-oracle-") as folder:
+        root = pathlib.Path(folder)
+        reference = root / "reference"
+        candidate = root / "candidate"
+        reference.mkdir()
+        candidate.mkdir()
+        valid = [
+            r'printf "<%s>\n" foo! !bar "!" \! "$HOME"!',
+            r'for v in ! x! !x; do printf "<%s>\n" "$v"; done',
+            r'printf data >!; cat <!; printf "<%s>\n" later!',
+            r'printf data >foo!; cat <foo!',
+            r'! false | true; printf "%s\n" "$?"; ! true | false; printf "%s\n" "$?"',
+            r'[ ! -f ./missing ]; printf "%s\n" "$?"',
+        ]
+        for command in valid:
+            expected = subprocess.run(["/bin/sh", "-c", command], text=True,
+                                      capture_output=True, cwd=reference, timeout=3, check=False)
+            actual = run(command, cwd=candidate)
+            require(expected.returncode == 0 and
+                    (actual.returncode, actual.stdout, actual.stderr) ==
+                    (expected.returncode, expected.stdout, expected.stderr),
+                    f"bang word oracle mismatch: {command!r}: actual {actual}, reference {expected}")
+        for command in ("!", "! ;", "! | true"):
+            expected = subprocess.run(["/bin/sh", "-n", "-c", command], text=True,
+                                      capture_output=True, timeout=3, check=False)
+            actual = subprocess.run([str(EXECUTABLE), "-n", "-c", command], text=True,
+                                    capture_output=True, timeout=3, check=False)
+            require((actual.returncode == 0) == (expected.returncode == 0),
+                    f"bang syntax oracle mismatch: {command!r}: actual {actual}, reference {expected}")
+        extension = run('[[ ! -z x ]]; printf "%s\n" "$?"; [[ x != y ]]; printf "%s\n" "$?"')
+        require(extension.stdout == "0\n0\n", "conditional negation or inequality changed")
+        print("bang boundary: 6 process and 3 syntax oracle controls plus conditional extension")
+
+    # Field splitting must retain per-character quote provenance into globbing.
+    with tempfile.TemporaryDirectory(prefix="splice-quote-glob-") as folder:
+        root = pathlib.Path(folder)
+        for name in ("prefixA", "prefix*", "prefix*x", "prefixBx"):
+            (root / name).touch()
+        (root / "dir*").mkdir()
+        (root / "dir*" / "one").touch()
+        (root / "dirA").mkdir()
+        (root / "dirA" / "two").touch()
+        valid = [
+            r'printf "<%s>\n" prefix"*"',
+            r'printf "<%s>\n" prefix"*"*',
+            r'printf "<%s>\n" "prefix"*',
+            r'printf "<%s>\n" "dir*"/*',
+            r'printf "<%s>\n" "missing*"*',
+            r'x="prefixA prefix"; printf "<%s>\n" $x"*"',
+            r'x="prefixA prefix"; printf "<%s>\n" $x*',
+            r'IFS=; x=prefix; printf "<%s>\n" $x"*"',
+            r'printf "<%s>\n" prefix\**',
+        ]
+        for command in valid:
+            expected = subprocess.run(["/bin/sh", "-c", command], text=True,
+                                      capture_output=True, cwd=root, timeout=3, check=False)
+            observed = run(command, cwd=root)
+            require((observed.returncode, observed.stdout, observed.stderr) ==
+                    (expected.returncode, expected.stdout, expected.stderr),
+                    f"quote/glob boundary differs from POSIX shell: {command!r}: "
+                    f"actual {observed.stdout!r} expected {expected.stdout!r}")
+        print("mixed quote and glob boundary: 9 process oracle controls")
     return 0
 
 

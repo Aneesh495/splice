@@ -7,3 +7,7 @@ The state object distinguishes unset variables from empty variables and tracks e
 The expansion result retains a field vector. This is important for quoted empty arguments and for rejecting an ambiguous redirection after expansion. The current field splitter is intentionally conservative and is covered by focused cases; Bash-profile array and fully provenance-aware mixed quoted/unquoted splitting are later gates.
 
 Command substitution is a callback from the expander to the runtime. The syntax-only commands do not provide that callback, so a syntax inspection cannot execute a substitution. The runtime will drain substitution output concurrently and attach its status to the single status owner.
+
+### Unset and null field separators
+
+Field splitting distinguishes an unset IFS (default space, tab and newline) from a set empty IFS (no delimiter splitting). A null unquoted expansion still produces no argument; a quoted null produces one empty argument. The existing per-character split mask determines which delimiters originated in unquoted expansions. The runtime regression compares status, stdout and stderr to the host POSIX shell for default whitespace, null separators, punctuation and quoted/implicit null values.

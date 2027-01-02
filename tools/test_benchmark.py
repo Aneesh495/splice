@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import benchmark
+import verify
 
 
 class BenchmarkTests(unittest.TestCase):
@@ -53,7 +54,44 @@ class BenchmarkTests(unittest.TestCase):
         summary = benchmark.summarize("fixture-shell", samples)
         self.assertEqual(summary["sample_count"], 4)
         self.assertEqual(summary["median_ms"], 3)
-        self.assertEqual(summary["p95_ms"], 9)
+        self.assertIsNone(summary["p95_ms"])
+        self.assertEqual(max(samples), 9)
+
+    def test_tail_quantiles_require_observed_tail_support(self):
+        small = benchmark.summarize("fixture", list(range(1, 11)))
+        self.assertIsNone(small["p95_ms"])
+        self.assertIsNone(small["p99_ms"])
+        forty = benchmark.summarize("fixture", list(range(1, 41)))
+        self.assertEqual(forty["p95_ms"], 38)
+        self.assertIsNone(forty["p99_ms"])
+        two_hundred = benchmark.summarize("fixture", list(range(1, 201)))
+        self.assertEqual(two_hundred["p95_ms"], 190)
+        self.assertEqual(two_hundred["p99_ms"], 198)
+
+    def test_legacy_tail_report_cannot_certify_loaded_performance(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = {
+                "schema": 1, "repetitions": 10, "dispatch_reduction_percent": 99.0,
+                "workloads": [{"splice": {"p95_ms": 1.0}}],
+            }
+            for relative in ("artifacts/benchmark.json", "acceptance/evidence/benchmark.json"):
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(report))
+            self.assertEqual(verify.measured_actual("performance-targets", root, {}), 0)
+
+    def test_raw_sample_thresholds_cannot_be_forged_by_summary(self):
+        row = {"id": "fixture", "raw_splice_ms": [1.0] * 200,
+               "raw_bash_ms": [4.0] * 200, "splice": {"p95_ms": 99.0}}
+        data = {"schema": 2, "repetitions": 200, "workload_count": 1, "workloads": [row]}
+        self.assertTrue(benchmark.sample_matches_thresholds(data))
+        self.assertEqual(benchmark.loaded_performance_actual(data), 0)
+        row["raw_splice_ms"] = [1.0] * 180 + [20.0] * 20
+        row["splice"]["p95_ms"] = 1.0
+        self.assertFalse(benchmark.sample_matches_thresholds(data))
+        row["raw_splice_ms"] = [1.0] * 199
+        self.assertFalse(benchmark.sample_matches_thresholds(data))
 
 
 if __name__ == "__main__":

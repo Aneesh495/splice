@@ -57,6 +57,30 @@ void close_if_open(int fd) {
   if (fd >= 0) ::close(fd);
 }
 
+// A noclobber open must decide from the descriptor, not a pathname stat.
+int open_noclobber(const std::string& path, int flags) {
+  const int exclusive = ::open(path.c_str(), (flags & ~O_TRUNC) | O_CREAT | O_EXCL, 0666);
+  if (exclusive >= 0 || errno != EEXIST) return exclusive;
+
+  // Opening without create/truncate cannot truncate a regular file, even
+  // if the path changes between the failed creation and this open.
+  const int existing = ::open(path.c_str(), flags & ~(O_CREAT | O_EXCL | O_TRUNC), 0666);
+  if (existing < 0) return -1;
+  struct stat st{};
+  if (fstat(existing, &st) != 0) {
+    const int saved = errno;
+    close_if_open(existing);
+    errno = saved;
+    return -1;
+  }
+  if (S_ISREG(st.st_mode)) {
+    close_if_open(existing);
+    errno = EEXIST;
+    return -1;
+  }
+  return existing;
+}
+
 bool set_cloexec(int fd) {
   const int flags = fcntl(fd, F_GETFD);
   return flags >= 0 && fcntl(fd, F_SETFD, flags | FD_CLOEXEC) == 0;
@@ -186,9 +210,11 @@ std::vector<std::string> Runtime::environment_for(const plan::PlannedCommand& co
 int Runtime::apply_descriptor_actions(const plan::PlannedCommand& command) {
   for (const auto& action : command.descriptors) {
     if (action.kind == plan::DescriptorActionKind::Open || action.kind == plan::DescriptorActionKind::Append) {
-      int flags = action.flags;
-      if (state_.option(expand::ShellOption::Noclobber) && action.kind == plan::DescriptorActionKind::Open) flags |= O_EXCL;
-      const int fd = ::open(action.path.c_str(), flags, 0666);
+      const int flags = action.flags;
+      const bool protect = state_.option(expand::ShellOption::Noclobber) &&
+                           (flags & O_TRUNC) && !action.force_clobber;
+      const int fd = protect ? open_noclobber(action.path, flags)
+                             : ::open(action.path.c_str(), flags, 0666);
       if (fd < 0) return -kErrorOpen;
       if (fd != action.fd && dup2(fd, action.fd) < 0) {
         const int saved = errno;
@@ -216,11 +242,14 @@ int Runtime::apply_descriptor_actions(const plan::PlannedCommand& command) {
         }
         offset += static_cast<std::size_t>(written);
       }
-      if (lseek(body_fd, 0, SEEK_SET) < 0 || dup2(body_fd, action.fd) < 0) {
+      if (lseek(body_fd, 0, SEEK_SET) < 0 ||
+          (body_fd != action.fd && dup2(body_fd, action.fd) < 0)) {
+        const int saved = errno;
         close(body_fd);
+        errno = saved;
         return -kErrorDup;
       }
-      close(body_fd);
+      if (body_fd != action.fd) close(body_fd);
     }
   }
   return 0;
@@ -286,7 +315,11 @@ int Runtime::child_setup_and_exec(const plan::PlannedCommand& command,
   }
   for (const auto& [name, value] : command.assignments) setenv(name.c_str(), value.c_str(), 1);
   if (command.compound_node) {
-    const int status = execute_command(command.compound_node);
+    // The child descriptors already include the compound command's explicit
+    // redirections and any trailing implicit |& duplication.
+    auto body = std::make_shared<syntax::Command>(*command.compound_node);
+    body->redirections.clear();
+    const int status = execute_command(body);
     _exit(status);
   }
   if (command.argv.empty()) _exit(0);
@@ -340,24 +373,13 @@ int Runtime::execute_parent_builtin(const plan::PlannedCommand& command) {
       return readonly_assignment_failed();
     }
   }
-  for (const auto& [name, value] : command.assignments) {
-    if (value.starts_with("(") && value.ends_with(")")) {
-      std::string_view inner = std::string_view(value).substr(1, value.size() - 2);
-      std::vector<std::string> elements;
-      std::size_t start = 0;
-      while (start < inner.size()) {
-        while (start < inner.size() && (inner[start] == ' ' || inner[start] == '\t')) ++start;
-        if (start >= inner.size()) break;
-        std::size_t end = start;
-        while (end < inner.size() && inner[end] != ' ' && inner[end] != '\t') ++end;
-        elements.emplace_back(inner.substr(start, end - start));
-        start = end;
-      }
-      state_.set_array(name, std::move(elements));
-    } else {
-      if (!state_.set(name, value)) {
-        return readonly_assignment_failed();
-      }
+  for (std::size_t i = 0; i < command.assignments.size(); ++i) {
+    const auto& [name, value] = command.assignments[i];
+    const auto array = command.array_initializers.find(i);
+    if (array != command.array_initializers.end()) {
+      if (!state_.set_array(name, array->second)) return readonly_assignment_failed();
+    } else if (!state_.set(name, value)) {
+      return readonly_assignment_failed();
     }
   }
   builtins::Context context{state_, STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO, true,
@@ -487,7 +509,9 @@ int Runtime::job_control(const std::vector<std::string>& argv) {
     if (job.state == JobState::Stopped) return job.status;
     while (job.results.size() < job.processes.size()) {
       int status = 0;
-      const pid_t pid = waitpid(-1, &status, 0);
+      // A job can stop after wait starts. Record stop/continue events
+      // through the same job state machinery as foreground and polling.
+      const pid_t pid = waitpid(-1, &status, WUNTRACED | WCONTINUED);
       if (pid < 0) {
         if (errno == EINTR) continue;
         break;
@@ -606,12 +630,26 @@ int Runtime::wait_foreground(Job& job) {
 }
 
 bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
-                             int output_fd, int error_fd, pid_t group, pid_t& pid) {
+                             int output_fd, int error_fd, pid_t group, const sigset_t& child_mask,
+                             pid_t& pid) {
   if (command.compound_node) return false;
   if (command.argv.empty()) return false;
   if (state_.aliases.find(command.argv.front()) != state_.aliases.end()) return false;
   if (builtins::is_builtin(command.argv.front())) return false;
   if (state_.functions.find(command.argv.front()) != state_.functions.end()) return false;
+
+  // A here-document may exceed any pipe capacity. The fork path uses an
+  // unlinked seekable file and preserves redirection order without waiting
+  // for a reader that has not been launched.
+  for (const auto& action : command.descriptors) {
+    if (action.kind == plan::DescriptorActionKind::HereDocument) return false;
+    // A spawn open action cannot inspect the actual opened object before
+    // deciding whether existing output is permitted. Use the ordered fork path.
+    if ((action.kind == plan::DescriptorActionKind::Open ||
+         action.kind == plan::DescriptorActionKind::Append) &&
+        state_.option(expand::ShellOption::Noclobber) && (action.flags & O_TRUNC) &&
+        !action.force_clobber) return false;
+  }
 
   const std::string executable = resolve_executable(command.argv.front());
   if (executable.empty()) return false;
@@ -625,9 +663,20 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
     return false;
   }
 
-  short flags = POSIX_SPAWN_SETPGROUP;
-  posix_spawnattr_setflags(&attr, flags);
-  posix_spawnattr_setpgroup(&attr, group > 0 ? group : 0);
+  sigset_t defaults{};
+  sigemptyset(&defaults);
+  sigaddset(&defaults, SIGTTOU);
+  sigaddset(&defaults, SIGTTIN);
+  sigaddset(&defaults, SIGTSTP);
+  const short flags = POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF;
+  if (posix_spawnattr_setflags(&attr, flags) != 0 ||
+      posix_spawnattr_setpgroup(&attr, group > 0 ? group : 0) != 0 ||
+      posix_spawnattr_setsigmask(&attr, &child_mask) != 0 ||
+      posix_spawnattr_setsigdefault(&attr, &defaults) != 0) {
+    posix_spawnattr_destroy(&attr);
+    posix_spawn_file_actions_destroy(&file_actions);
+    return false;
+  }
 
   if (input_fd != STDIN_FILENO && input_fd >= 0) {
     posix_spawn_file_actions_adddup2(&file_actions, input_fd, STDIN_FILENO);
@@ -639,15 +688,10 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
     posix_spawn_file_actions_adddup2(&file_actions, error_fd, STDERR_FILENO);
   }
 
-  std::vector<int> pipe_heredocs_to_close;
   bool ok = true;
   for (const auto& action : command.descriptors) {
     if (action.kind == plan::DescriptorActionKind::Open || action.kind == plan::DescriptorActionKind::Append) {
-      int open_flags = action.flags;
-      if (state_.option(expand::ShellOption::Noclobber) && action.kind == plan::DescriptorActionKind::Open) {
-        open_flags |= O_EXCL;
-      }
-      if (posix_spawn_file_actions_addopen(&file_actions, action.fd, action.path.c_str(), open_flags, 0666) != 0) {
+      if (posix_spawn_file_actions_addopen(&file_actions, action.fd, action.path.c_str(), action.flags, 0666) != 0) {
         ok = false;
         break;
       }
@@ -661,24 +705,10 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
         ok = false;
         break;
       }
-    } else if (action.kind == plan::DescriptorActionKind::HereDocument) {
-      int hpipe[2];
-      if (pipe(hpipe) != 0) { ok = false; break; }
-      std::size_t offset = 0;
-      while (offset < action.body.size()) {
-        const ssize_t w = write(hpipe[1], action.body.data() + offset, action.body.size() - offset);
-        if (w <= 0) break;
-        offset += static_cast<std::size_t>(w);
-      }
-      close(hpipe[1]);
-      posix_spawn_file_actions_adddup2(&file_actions, hpipe[0], action.fd);
-      posix_spawn_file_actions_addclose(&file_actions, hpipe[0]);
-      pipe_heredocs_to_close.push_back(hpipe[0]);
     }
   }
 
   if (!ok) {
-    for (int pfd : pipe_heredocs_to_close) close(pfd);
     posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&file_actions);
     return false;
@@ -700,7 +730,6 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
 
   pid_t spawned_pid = -1;
   int err = posix_spawn(&spawned_pid, executable.c_str(), &file_actions, &attr, argv.data(), envp_ptr);
-  for (int pfd : pipe_heredocs_to_close) close(pfd);
   posix_spawnattr_destroy(&attr);
   posix_spawn_file_actions_destroy(&file_actions);
 
@@ -710,10 +739,23 @@ bool Runtime::try_fast_spawn(const plan::PlannedCommand& command, int input_fd,
 }
 
 int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
+  // Keep child status notifications blocked through registration for both
+  // launch paths, but never pass the temporary parent mask to a child.
+  sigset_t blocked{};
+  sigset_t previous{};
+  sigemptyset(&blocked);
+  sigaddset(&blocked, SIGCHLD);
+  if (sigprocmask(SIG_BLOCK, &blocked, &previous) != 0) {
+    report_error(std::string("sigprocmask: ") + std::strerror(errno));
+    return 125;
+  }
+  const auto unblock_signals = [&]() {
+    sigprocmask(SIG_SETMASK, &previous, nullptr);
+  };
   if (plan.stages.size() == 1) {
     pid_t fast_pid = -1;
-    const int child_error = plan.stages.front().merge_stderr ? STDOUT_FILENO : STDERR_FILENO;
-    if (try_fast_spawn(plan.stages.front(), STDIN_FILENO, STDOUT_FILENO, child_error, -1, fast_pid)) {
+    const int child_error = STDERR_FILENO;
+    if (try_fast_spawn(plan.stages.front(), STDIN_FILENO, STDOUT_FILENO, child_error, -1, previous, fast_pid)) {
       Job job;
       job.id = next_job_id_++;
       job.background = plan.background;
@@ -723,6 +765,7 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
       register_job(job);
       if (trace_ != nullptr) (void)trace_->record("pipeline-registered", {{"job", std::to_string(job.id)}, {"pgid", std::to_string(fast_pid)}, {"stages", "1"}});
       if (!plan.background && interactive_ && fast_pid > 0) tcsetpgrp(shell_terminal_, fast_pid);
+      unblock_signals();
       if (plan.background) {
         state_.last_background_pid = fast_pid;
         return 0;
@@ -731,14 +774,6 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
       return wait_foreground(stored);
     }
   }
-  sigset_t blocked{};
-  sigset_t previous{};
-  sigemptyset(&blocked);
-  sigaddset(&blocked, SIGCHLD);
-  const bool signals_blocked = sigprocmask(SIG_BLOCK, &blocked, &previous) == 0;
-  const auto unblock_signals = [&]() {
-    if (signals_blocked) sigprocmask(SIG_SETMASK, &previous, nullptr);
-  };
   std::vector<std::array<int, 2>> pipes;
   if (plan.stages.size() > 1) {
     pipes.resize(plan.stages.size() - 1);
@@ -779,10 +814,10 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
   for (std::size_t index = 0; index < plan.stages.size(); ++index) {
     const int input = index == 0 ? STDIN_FILENO : pipes[index - 1][0];
     const int output = index + 1 == plan.stages.size() ? STDOUT_FILENO : pipes[index][1];
-    const int child_error = plan.stages[index].merge_stderr ? output : STDERR_FILENO;
+    const int child_error = STDERR_FILENO;
 
     pid_t fast_pid = -1;
-    if (try_fast_spawn(plan.stages[index], input, output, child_error, group, fast_pid)) {
+    if (try_fast_spawn(plan.stages[index], input, output, child_error, group, previous, fast_pid)) {
       if (group < 0) group = fast_pid;
       job.processes.push_back(ProcessId{fast_pid});
       if (index == 0) job.process_group = group;
@@ -840,9 +875,9 @@ int Runtime::launch_pipeline(const plan::ExecutionPlan& plan) {
   job.process_group = group;
   register_job(job);
   if (trace_ != nullptr) (void)trace_->record("pipeline-registered", {{"job", std::to_string(job.id)}, {"pgid", std::to_string(group)}, {"stages", std::to_string(job.processes.size())}});
-  unblock_signals();
   Job& stored = jobs_.at(job.id);
   if (!plan.background && interactive_ && group > 0) tcsetpgrp(shell_terminal_, group);
+  unblock_signals();
   if (plan.background) {
     close(error_read);
     state_.last_background_pid = group;

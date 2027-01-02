@@ -1305,11 +1305,29 @@ std::string Expander::expand_fragment(std::string_view fragment, bool quoted,
 
 std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
                                           bool had_quoted, const std::string* split_mask,
+                                          const std::string* quote_mask,
                                           bool quoted_empty_at_end) const {
   if (!had_unquoted) return {Field{std::move(value), had_quoted}};
   const bool masked = split_mask != nullptr && split_mask->size() == value.size();
-  const std::string ifs = state_.value("IFS");
-  if (ifs.empty()) return {Field{std::move(value), had_quoted}};
+  const bool quote_masked = quote_mask != nullptr && quote_mask->size() == value.size();
+  auto make_field = [&](std::string text, std::string quotes) {
+    std::string pattern;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+      const char ch = text[i];
+      if (i < quotes.size() && quotes[i] == 'q' &&
+          std::string_view("*?[]\\()|@+!").find(ch) != std::string_view::npos) {
+        pattern.push_back('\\');
+      }
+      pattern.push_back(ch);
+    }
+    return Field{std::move(text), had_quoted, std::move(pattern)};
+  };
+  // The default applies to an unset variable, not an explicitly empty one.
+  const std::string ifs = state_.is_set("IFS") ? state_.value("IFS") : " \t\n";
+  if (ifs.empty()) {
+    if (value.empty() && !had_quoted) return {};
+    return {make_field(std::move(value), quote_masked ? *quote_mask : std::string{})};
+  }
   // POSIX field splitting:
   // - IFS whitespace (space, tab, newline) at the beginning or end is ignored,
   //   and a run of it only delimits fields.
@@ -1328,12 +1346,14 @@ std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
 
   std::vector<Field> fields;
   std::string current;
+  std::string current_quotes;
   std::size_t index = 0;
   while (index < value.size() && is_ifs_ws(index)) ++index;
   while (index < value.size()) {
     if (is_ifs_nonws(index)) {
-      fields.push_back(Field{std::move(current), had_quoted});
+      fields.push_back(make_field(std::move(current), std::move(current_quotes)));
       current.clear();
+      current_quotes.clear();
       ++index;
       while (index < value.size() && is_ifs_ws(index)) ++index;
       continue;
@@ -1343,15 +1363,17 @@ std::vector<Field> Expander::split_fields(std::string value, bool had_unquoted,
       if (index == value.size()) break;
       if (is_ifs_nonws(index)) continue;
       if (!current.empty()) {
-        fields.push_back(Field{std::move(current), had_quoted});
+        fields.push_back(make_field(std::move(current), std::move(current_quotes)));
         current.clear();
+        current_quotes.clear();
       }
       continue;
     }
     current.push_back(value[index]);
+    current_quotes.push_back(quote_masked ? (*quote_mask)[index] : 'u');
     ++index;
   }
-  if (!current.empty()) fields.push_back(Field{std::move(current), had_quoted});
+  if (!current.empty()) fields.push_back(make_field(std::move(current), std::move(current_quotes)));
   // A quoted empty string after a trailing delimiter still forms a field:
   // x='a '; printf '%s' $x'' prints an empty argument after "a".
   if (quoted_empty_at_end && !value.empty()) {
@@ -1369,7 +1391,8 @@ std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had
   if (!had_unquoted || state_.option(ShellOption::Noglob)) return fields;
   std::vector<Field> result;
   for (const auto& field : fields) {
-    if (!has_pattern(field.value)) {
+    const auto& pattern = field.glob_pattern.empty() ? field.value : field.glob_pattern;
+    if (!has_pattern(pattern)) {
       result.push_back(field);
       continue;
     }
@@ -1380,7 +1403,13 @@ std::vector<Field> Expander::pathname_expand(std::vector<Field> fields, bool had
     options.failglob = state_.option(ShellOption::Failglob);
     options.nocaseglob = state_.option(ShellOption::Nocaseglob);
     PathGlobber globber(options);
-    auto glob_res = globber.expand(field.value);
+    auto glob_res = globber.expand(pattern);
+    if (!glob_res.matched && !glob_res.matches.empty()) {
+      // The globber's fallback uses the pattern spelling, including escapes.
+      // Shell quote removal has already produced the original field spelling.
+      result.push_back(field);
+      continue;
+    }
     for (auto& path : glob_res.matches) {
       result.push_back(Field{std::move(path), false});
     }
@@ -1579,7 +1608,7 @@ ExpansionResult Expander::word(const syntax::Word& word, ExpansionContext contex
     quoted_empty_at_end = (last.kind == syntax::WordPartKind::SingleQuoted ||
                            last.kind == syntax::WordPartKind::DoubleQuoted) && last.text.empty();
   }
-  result.fields = pathname_expand(split_fields(std::move(value), had_unquoted, had_quoted, &split_mask, quoted_empty_at_end), had_unquoted);
+  result.fields = pathname_expand(split_fields(std::move(value), had_unquoted, had_quoted, &split_mask, &quote_mask, quoted_empty_at_end), had_unquoted);
   if (context == ExpansionContext::Redirection && result.fields.size() != 1) {
     result.ambiguous = true;
     result.error = "redirection expands to more than one field";
