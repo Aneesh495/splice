@@ -12,7 +12,7 @@ bool is_command_terminator(TokenKind kind) {
          kind == TokenKind::Semicolon || kind == TokenKind::Ampersand ||
          kind == TokenKind::Pipe || kind == TokenKind::PipeAnd ||
          kind == TokenKind::AndIf || kind == TokenKind::OrIf ||
-         kind == TokenKind::RightParen || kind == TokenKind::RightBrace ||
+         kind == TokenKind::RightParen ||
          kind == TokenKind::SemiSemi || kind == TokenKind::SemiAnd ||
          kind == TokenKind::SemiSemiAnd || kind == TokenKind::DRightParen ||
          kind == TokenKind::DRightBracket;
@@ -88,36 +88,36 @@ CommandPtr Parser::parse_simple() {
       ++index_;
       continue;
     }
-    // `!` negates a pipeline only at the start of a command. As an argument,
-    // including `[ ! ... ]` and `test ! ...`, it is an ordinary word.
-    if (saw_word && current().is(TokenKind::Bang)) {
-      Word bang;
-      bang.span = current().span;
-      bang.spelling = "!";
-      bang.parts.push_back(WordPart{WordPartKind::Literal, current().span, "!"});
-      command->simple.words.push_back(std::move(bang));
-      command->span.end = current().span.end;
-      ++index_;
-      continue;
-    }
-    if (saw_word && command->simple.words.back().spelling.ends_with('=') && current().is(TokenKind::LeftParen)) {
+    if (saw_word && command->simple.words.back().spelling.ends_with('=') &&
+        current().is(TokenKind::LeftParen) &&
+        command->simple.words.back().span.end == current().span.begin) {
       Word& assign_word = command->simple.words.back();
+      assign_word.array_initializer.emplace();
       assign_word.spelling += "(";
       ++index_;
       while (!current().is(TokenKind::RightParen) && !current().is(TokenKind::End)) {
-        if (current().is(TokenKind::Word)) {
-          if (!assign_word.spelling.ends_with('(')) assign_word.spelling += " ";
-          assign_word.spelling += current().word.spelling;
-          for (const auto& p : current().word.parts) assign_word.parts.push_back(p);
+        if (current().is(TokenKind::Newline)) {
+          ++index_;
+          continue;
         }
+        if (!current().is(TokenKind::Word)) {
+          error(current().span, "invalid array initializer element", "use shell words inside the array");
+          return nullptr;
+        }
+        if (!assign_word.array_initializer->empty()) assign_word.spelling += " ";
+        assign_word.spelling += current().word.spelling;
+        assign_word.array_initializer->push_back(current().word);
         ++index_;
       }
-      if (current().is(TokenKind::RightParen)) {
-        assign_word.spelling += ")";
-        assign_word.span.end = current().span.end;
-        command->span.end = current().span.end;
-        ++index_;
+      if (!current().is(TokenKind::RightParen)) {
+        incomplete_ = true;
+        error(current().span, "unterminated array initializer", "close the array with `)`");
+        return nullptr;
       }
+      assign_word.spelling += ")";
+      assign_word.span.end = current().span.end;
+      command->span.end = current().span.end;
+      ++index_;
       continue;
     }
     if (current().is(TokenKind::IoNumber) || is_redirection(current().kind)) {
@@ -481,7 +481,10 @@ CommandPtr Parser::parse_cond_expr() {
         if (c_idx < cond_tokens.size() && cond_tokens[c_idx].is(TokenKind::RightParen)) ++c_idx;
         return node;
       }
-      if (cond_tokens[c_idx].is(TokenKind::Bang)) {
+      if (cond_tokens[c_idx].is(TokenKind::Word) &&
+          cond_tokens[c_idx].word.spelling == "!" &&
+          cond_tokens[c_idx].word.parts.size() == 1 &&
+          cond_tokens[c_idx].word.parts.front().kind == WordPartKind::Literal) {
         ++c_idx;
         auto child = parse_primary_fn();
         auto node = std::make_shared<CondNode>();
@@ -601,6 +604,10 @@ CommandPtr Parser::parse_time() {
 }
 
 CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_brace) {
+  if (is_reserved("}")) {
+    error(current().span, "unexpected closing delimiter", "remove this delimiter or open its group");
+    return nullptr;
+  }
   if (is_reserved("if")) return parse_if();
   if (is_reserved("for")) return parse_for();
   if (is_reserved("while")) return parse_while(false);
@@ -634,7 +641,9 @@ CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_br
     parse_redirection_list(cmd->redirections);
     return cmd;
   }
-  if (current().is(TokenKind::Word) && peek(1).is(TokenKind::LeftParen) && peek(2).is(TokenKind::RightParen)) {
+  // An empty adjacent array initializer is not a function declaration.
+  if (current().is(TokenKind::Word) && !current().word.spelling.ends_with('=') &&
+      peek(1).is(TokenKind::LeftParen) && peek(2).is(TokenKind::RightParen)) {
     const std::size_t start = current().span.begin;
     std::string name = current().word.spelling;
     index_ += 3;
@@ -666,21 +675,25 @@ CommandPtr Parser::parse_command(bool stop_at_right_paren, bool stop_at_right_br
     parse_redirection_list(command->redirections);
     return command;
   }
-  if (current().is(TokenKind::LeftBrace)) {
+  if (is_reserved("{")) {
     auto command = std::make_shared<Command>();
     command->kind = CommandKind::Group;
     command->span.begin = current().span.begin;
     ++index_;
     skip_newlines();
     const auto body = parse_list(false, true);
-    if (body != nullptr) command->children.push_back(body);
-    if (!expect(TokenKind::RightBrace, "command group is missing `}`", "close the command group")) return command;
+    if (body != nullptr) {
+      command->children.push_back(body);
+
+    } else if (is_reserved("}")) {
+      error(current().span, "empty command group", "provide a command before the closing brace");
+    }
+    if (!expect_reserved("}", "command group is missing `}`", "close the command group")) return command;
     command->span.end = tokens_[index_ - 1].span.end;
     parse_redirection_list(command->redirections);
     return command;
   }
-  if (current().is(TokenKind::Bang)) {
-    ++index_;
+  if (accept_reserved("!")) {
     auto command = parse_pipeline(stop_at_right_paren, stop_at_right_brace);
     if (command != nullptr) command->negated = !command->negated;
     return command;
@@ -730,7 +743,8 @@ CommandPtr Parser::parse_and_or(bool stop_at_right_paren, bool stop_at_right_bra
 
 CommandPtr Parser::parse_list(bool stop_at_right_paren, bool stop_at_right_brace) {
   skip_newlines();
-  if (is_reserved("then") || is_reserved("elif") || is_reserved("else") ||
+  if ((stop_at_right_brace && is_reserved("}")) ||
+      is_reserved("then") || is_reserved("elif") || is_reserved("else") ||
       is_reserved("fi") || is_reserved("do") || is_reserved("done") ||
       is_reserved("esac") || current().is(TokenKind::SemiSemi) ||
       current().is(TokenKind::SemiAnd) || current().is(TokenKind::SemiSemiAnd)) {
@@ -748,7 +762,7 @@ CommandPtr Parser::parse_list(bool stop_at_right_paren, bool stop_at_right_brace
     operators.push_back(separator.text);
     skip_newlines();
     if ((stop_at_right_paren && current().is(TokenKind::RightParen)) ||
-        (stop_at_right_brace && current().is(TokenKind::RightBrace)) ||
+        (stop_at_right_brace && is_reserved("}")) ||
         is_reserved("then") || is_reserved("elif") || is_reserved("else") ||
         is_reserved("fi") || is_reserved("do") || is_reserved("done") ||
         is_reserved("esac") || current().is(TokenKind::SemiSemi) ||
@@ -798,7 +812,7 @@ ParseResult Parser::run() {
       ++index_;
     }
     skip_newlines();
-    if (current().is(TokenKind::RightParen) || current().is(TokenKind::RightBrace)) {
+    if (current().is(TokenKind::RightParen) || is_reserved("}")) {
       error(current().span, "unexpected closing delimiter", "remove this delimiter or open its group");
       ++index_;
     }

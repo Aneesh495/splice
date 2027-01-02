@@ -3,6 +3,7 @@
 #include "expand/expander.hpp"
 #include "syntax/ast.hpp"
 
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,6 +20,7 @@ struct DescriptorAction {
   std::string path;
   std::string body;
   source::Span span{};
+  bool force_clobber{false};  // Explicit >| overrides the shell's noclobber option.
 };
 
 struct PlannedCommand {
@@ -26,10 +28,11 @@ struct PlannedCommand {
   std::vector<std::string> argv;
   std::vector<std::string> environment;
   std::vector<std::pair<std::string, std::string>> assignments;
+  // Index by assignment position so mixed scalar/array writes remain ordered.
+  std::map<std::size_t, std::vector<std::string>> array_initializers;
   bool saw_command_substitution{false};
   int command_substitution_status{0};
   std::vector<DescriptorAction> descriptors;
-  bool merge_stderr{false};
   bool parent_builtin_eligible{false};
   syntax::CommandPtr compound_node;
 };

@@ -13,6 +13,8 @@ import subprocess
 import sys
 import time
 
+from benchmark import loaded_performance_actual, DEFAULT_REPETITIONS
+
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 EVIDENCE = ROOT / "acceptance" / "evidence"
@@ -45,7 +47,7 @@ def main() -> int:
     steps.append(command_result("stress", [sys.executable, "tools/stress.py", "--executable", args.executable, "--cycles", "1000"]))
     steps.append(command_result("fuzz", [sys.executable, "tools/fuzz.py", "--executable", args.executable, "--cases", "1000"]))
     time.sleep(1.0)
-    steps.append(command_result("benchmark", [sys.executable, "tools/benchmark.py", "--executable", args.executable, "--repetitions", "10", "--warmup", "2"]))
+    steps.append(command_result("benchmark", [sys.executable, "tools/benchmark.py", "--executable", args.executable, "--repetitions", str(DEFAULT_REPETITIONS), "--warmup", "2"]))
     steps.append(command_result("census", [sys.executable, "tools/census.py"]))
     steps.append(command_result("pty", ["ctest", "--test-dir", "build", "--output-on-failure", "-R", "splice_pty_cases"]))
     for source, name in ((ROOT / "artifacts/differential.json", "differential.json"), (ROOT / "artifacts/stress.json", "stress.json"),
@@ -70,15 +72,13 @@ def main() -> int:
     gate("differential-fast", 100, raw.get("differential", {}).get("executed", 0), steps[1])
     gate("stress-fast", 1000, raw.get("stress", {}).get("completed_cycles") or 0, steps[2])
     gate("fuzz-fast", 1000, raw.get("fuzz", {}).get("executed", 0), steps[3])
-    gate("benchmark", 10, raw.get("benchmark", {}).get("repetitions", 0), steps[4], "computed samples are not the 60% target gate")
+    gate("benchmark", DEFAULT_REPETITIONS, raw.get("benchmark", {}).get("repetitions", 0), steps[4], "computed samples are not the 60% target gate")
     benchmark_path = ROOT / "artifacts" / "benchmark.json"
     performance_actual = 0
     if benchmark_path.exists():
         benchmark_data = json.loads(benchmark_path.read_text())
-        reduction = benchmark_data.get("dispatch_reduction_percent")
-        p95_values = [row.get("splice", {}).get("p95_ms", 999.0) for row in benchmark_data.get("workloads", [])]
-        performance_actual = 1 if reduction is not None and reduction >= 60.0 and p95_values and max(p95_values) < 5.0 else 0
-    gates.append({"id": "performance-targets", "required": 1, "actual": performance_actual, "command_status": steps[4]["status"], "verified": steps[4]["status"] == 0 and performance_actual == 1, "reason": "dispatch reduction and p95 must both meet frozen protocol targets"})
+        performance_actual = loaded_performance_actual(benchmark_data)
+    gates.append({"id": "performance-targets", "required": 1, "actual": performance_actual, "command_status": steps[4]["status"], "verified": steps[4]["status"] == 0 and performance_actual == 1, "reason": "serial benchmark does not establish loaded reference-profile performance"})
     gate("private-census", 10000, raw.get("census", {}).get("substantive_production_lines", 0), steps[5], "private ledger is ignored and not published")
     pty_count = len(re.findall(r"\d+/\d+ Test", steps[6]["stdout"])) if steps[6]["status"] == 0 else 0
     gate("pty-fast", 1, pty_count, steps[6], "focused local PTY CTest count; required campaign is 300")

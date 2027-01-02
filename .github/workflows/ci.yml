@@ -27,3 +27,16 @@ jobs:
           test "$("$RUNNER_TEMP/splice/bin/splice" -c 'printf "%s\n" release-ok')" = release-ok
       - name: Compare the POSIX corpus
         run: python3 tools/differential.py --executable "$RUNNER_TEMP/splice/bin/splice" --count 100
+      - name: Compare the full Bash language corpus
+        shell: bash
+        run: |
+          status=0
+          python3 tools/corpus_generator.py --executable "$RUNNER_TEMP/splice/bin/splice" --output "$RUNNER_TEMP/language-coverage.json" || status=$?
+          python3 - "$RUNNER_TEMP/language-coverage.json" <<'PY'
+          import json, sys
+          report = json.load(open(sys.argv[1]))
+          for case in report["cases"]:
+              if not case["passed"]:
+                  print(json.dumps(case, ensure_ascii=True))
+          PY
+          exit "$status"
