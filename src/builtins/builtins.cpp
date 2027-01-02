@@ -1265,15 +1265,32 @@ Result run_builtin(const std::vector<std::string>& argv, Context& context) {
   }
   if (name == "echo") {
     bool newline = true;
+    bool escapes = false;
     std::size_t first = 1;
-    if (first < argv.size() && argv[first] == "-n") {
-      newline = false;
+    while (first < argv.size() && argv[first].size() > 1 && argv[first][0] == '-') {
+      bool option = true;
+      for (std::size_t i = 1; i < argv[first].size(); ++i) {
+        const char flag = argv[first][i];
+        if (flag != 'n' && flag != 'e' && flag != 'E') { option = false; break; }
+      }
+      if (!option) break;
+      for (std::size_t i = 1; i < argv[first].size(); ++i) {
+        const char flag = argv[first][i];
+        if (flag == 'n') newline = false;
+        else if (flag == 'e') escapes = true;
+        else if (flag == 'E') escapes = false;
+      }
       ++first;
     }
     std::string output;
     for (std::size_t index = first; index < argv.size(); ++index) {
       if (index != first) output.push_back(' ');
       output += argv[index];
+    }
+    if (escapes) {
+      bool stop = false;
+      output = unescape_printf(output, &stop);
+      if (stop) newline = false;
     }
     if (newline) output.push_back('\n');
     write_all(context.output_fd, output);
