@@ -946,7 +946,15 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
   std::size_t expr_cursor = 0;
 
   const std::size_t bracket_pos = expression.find('[');
-  if (bracket_pos != std::string_view::npos) {
+  // A '[' is an array subscript only when it immediately follows the name.
+  // Inside an operator pattern, as in ${x%[bc]}, it is part of the pattern.
+  const bool subscript_follows_name =
+      bracket_pos != std::string_view::npos && bracket_pos > 0 &&
+      std::all_of(expression.begin(), expression.begin() + static_cast<std::ptrdiff_t>(bracket_pos),
+                  [](char ch) {
+                    return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_';
+                  });
+  if (subscript_follows_name) {
     const std::size_t close_bracket = expression.find(']', bracket_pos);
     if (close_bracket != std::string_view::npos) {
       var_name = std::string(expression.substr(0, bracket_pos));

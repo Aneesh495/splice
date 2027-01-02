@@ -527,6 +527,9 @@ def main() -> int:
     special_length = run('set -- ab cd; printf "%s %s %s\n" "${#1}" "${#@}" "${#?}"')
     require(special_length.returncode == 0 and special_length.stdout == "2 2 1\n",
             "length of a positional or special parameter was zero")
+    bracket_pattern = run('x=abcabc; printf "%s %s %s\n" "${x%[bc]}" "${x#[a]}" "${x//[ab]/X}"; arr=(a b c); printf "%s\n" "${arr[1]}"')
+    require(bracket_pattern.returncode == 0 and bracket_pattern.stdout == "abcab bcabc XXcXXc\nb\n",
+            "a bracket pattern was parsed as an array subscript")
     printf_invalid_tail = run('printf "<%d>\n" 12abc; echo st:$?')
     require(printf_invalid_tail.stdout == "<12>\nst:1\n",
             "printf dropped the rest of the format after an invalid integer")
