@@ -7,12 +7,21 @@
 namespace splice_shell::plan {
 namespace {
 
+
+bool indexed_assignment_name(std::string_view name) {
+  const std::size_t open = name.find('[');
+  if (open == std::string_view::npos || open == 0 || name.back() != ']') return false;
+  if (name.find(']', open) != name.size() - 1) return false;
+  if (open + 1 >= name.size() - 1) return false;
+  return expand::valid_name(name.substr(0, open));
+}
+
 bool assignment_name(std::string_view value, std::string& name, std::string& assignment) {
   const std::size_t separator = value.find('=');
   if (separator == std::string_view::npos) return false;
   name = std::string(value.substr(0, separator));
   assignment = std::string(value.substr(separator + 1));
-  return expand::valid_name(name);
+  return expand::valid_name(name) || indexed_assignment_name(name);
 }
 
 std::string json_escape(std::string_view value) {
@@ -137,7 +146,8 @@ bool assignment_candidate(const syntax::Word& word) {
   const std::string& text = word.parts.front().text;
   const std::size_t separator = text.find('=');
   if (separator == std::string::npos || separator == 0) return false;
-  return expand::valid_name(std::string_view(text).substr(0, separator));
+  const std::string_view candidate = std::string_view(text).substr(0, separator);
+  return expand::valid_name(candidate) || indexed_assignment_name(candidate);
 }
 }  // namespace
 
