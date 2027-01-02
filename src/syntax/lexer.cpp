@@ -347,6 +347,16 @@ bool Lexer::scan_word(LexResult& result) {
           offset_ += 2;
           continue;
         }
+        // A braced parameter expression has its own operand quotes.
+        // Preserve the whole expression inside the outer quoted fragment.
+        if (peek() == '$' && peek(1) == '{') {
+          Word ignored;
+          if (!scan_parameter(ignored, result.diagnostics)) {
+            result.incomplete = true;
+            return false;
+          }
+          continue;
+        }
         // A command substitution inside double quotes is parsed as its own
         // command, so quotes inside it do not close the outer double quote.
         if (peek() == '$' && peek(1) == '(') {

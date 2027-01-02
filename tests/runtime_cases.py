@@ -86,6 +86,25 @@ def main() -> int:
     parameters = run('name=splice; printf "[%s]\\n" "$name" "${missing:-fallback}"')
     require(parameters.returncode == 0 and parameters.stdout == "[splice]\n[fallback]\n", "parameter expansion failed")
 
+
+    # Pattern and replacement are expanded as separate operands, not copied
+    # literally. The outer quotes preserve replacement spaces; a quoted
+    # pattern fragment is literal even if it contains glob metacharacters.
+    replacement_cases = [
+        r'''x=abcabc; p=b; r='X Y'; printf '<%s>\n' "${x/$p/$r}" "${x//$p/$r}"''',
+        r'''x=abcabc; p='a*'; r='Z'; printf '<%s>\n' "${x/$p/$r}" "${x//$p/$r}"''',
+        r'''x='a*b aab'; p='a*'; r=X; printf '<%s>\n' "${x//"$p"/$r}"''',
+        r'''x='a/b/a'; r=Z; printf '<%s>\n' "${x//\//$r}"''',
+        r'''x=abc; p=a; r=Q; printf '<%s>\n' "${x/#$p/$r}"''',
+    ]
+    for command in replacement_cases:
+        expected = subprocess.run(["bash", "-c", command], text=True, capture_output=True, timeout=5)
+        actual = run(command)
+        require((actual.returncode, actual.stdout, actual.stderr) ==
+                (expected.returncode, expected.stdout, expected.stderr),
+                f"parameter replacement oracle differs: {command!r}: "
+                f"actual={actual.stdout!r}/{actual.stderr!r}; expected={expected.stdout!r}/{expected.stderr!r}")
+
     substitution = run('printf "result=%s\\n" "$(printf inner)"')
     require(substitution.returncode == 0 and substitution.stdout == "result=inner\n", "command substitution failed")
 

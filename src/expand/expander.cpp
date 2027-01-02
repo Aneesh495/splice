@@ -694,8 +694,17 @@ std::vector<std::string> Expander::brace_expand(std::string_view word) const {
 }
 
 
-std::string Expander::expand_operand(std::string_view operand, std::string& error) const {
+std::string Expander::expand_operand(std::string_view operand, std::string& error,
+                                     bool pattern_operand) const {
   std::string result;
+  auto append_literal = [&](std::string_view value) {
+    for (char c : value) {
+      if (pattern_operand && (c == '\\' || c == '*' || c == '?' || c == '[' || c == ']')) {
+        result.push_back('\\');
+      }
+      result.push_back(c);
+    }
+  };
   bool had_unquoted = false;
   bool had_quoted = false;
   std::size_t index = 0;
@@ -703,10 +712,9 @@ std::string Expander::expand_operand(std::string_view operand, std::string& erro
     const char value = operand[index];
     if (value == '\'') {
       ++index;
-      while (index < operand.size() && operand[index] != '\'') {
-        result.push_back(operand[index]);
-        ++index;
-      }
+      const std::size_t start = index;
+      while (index < operand.size() && operand[index] != '\'') ++index;
+      append_literal(operand.substr(start, index - start));
       if (index < operand.size()) ++index;
       continue;
     }
@@ -724,13 +732,19 @@ std::string Expander::expand_operand(std::string_view operand, std::string& erro
         ++index;
       }
       if (index < operand.size()) ++index;
-      result += expand_fragment(inner, true, had_unquoted, had_quoted, error, nullptr);
+      append_literal(expand_fragment(inner, true, had_unquoted, had_quoted, error, nullptr));
       if (!error.empty()) return {};
+      continue;
+    }
+    if (pattern_operand && value == '\\' && index + 1 < operand.size()) {
+      append_literal(operand.substr(index + 1, 1));
+      index += 2;
       continue;
     }
     std::string plain;
     while (index < operand.size() && operand[index] != '\'' && operand[index] != '"') {
       if (operand[index] == '\\' && index + 1 < operand.size()) {
+        if (pattern_operand) break;
         plain.push_back(operand[index]);
         plain.push_back(operand[index + 1]);
         index += 2;
@@ -1052,15 +1066,32 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
     if (operation_view.starts_with("/")) {
       const bool all = operation_view.starts_with("//");
       const std::string_view rest = operation_view.substr(all ? 2 : 1);
-      const std::size_t slash2 = rest.find('/');
-      const std::string_view pattern = slash2 == std::string_view::npos ? rest : rest.substr(0, slash2);
-      const std::string replacement = slash2 == std::string_view::npos ? std::string{} : std::string(rest.substr(slash2 + 1));
-
+      // Split only at an unquoted, unescaped operand delimiter.
+      std::size_t slash2 = std::string_view::npos;
+      char quote = '\0';
+      for (std::size_t k = 0; k < rest.size(); ++k) {
+        const char c = rest[k];
+        if (c == '\\' && quote != '\'' && k + 1 < rest.size()) { ++k; continue; }
+        if (quote != '\0') {
+          if (c == quote) quote = '\0';
+          continue;
+        }
+        if (c == '\'' || c == '"') { quote = c; continue; }
+        if (c == '/') { slash2 = k; break; }
+      }
+      const std::string_view raw_pattern = slash2 == std::string_view::npos ? rest : rest.substr(0, slash2);
+      const char anchor = !raw_pattern.empty() && (raw_pattern.front() == '#' || raw_pattern.front() == '%')
+                              ? raw_pattern.front() : '\0';
+      const std::string pattern = expand_operand(anchor == '\0' ? raw_pattern : raw_pattern.substr(1), error, true);
+      if (!error.empty()) return {};
+      const std::string replacement = slash2 == std::string_view::npos ? std::string{} :
+          expand_operand(rest.substr(slash2 + 1), error);
+      if (!error.empty()) return {};
       if (pattern.empty()) return current;
 
       std::string result = current;
-      if (pattern.starts_with("#")) {
-        const std::string pat(pattern.substr(1));
+      if (anchor == '#') {
+        const std::string& pat = pattern;
         for (std::size_t len = result.size(); len > 0; --len) {
           if (fnmatch(pat.c_str(), result.substr(0, len).c_str(), 0) == 0) {
             return replacement + result.substr(len);
@@ -1068,8 +1099,8 @@ std::string Expander::parameter(std::string_view expression, bool& defined,
         }
         return result;
       }
-      if (pattern.starts_with("%")) {
-        const std::string pat(pattern.substr(1));
+      if (anchor == '%') {
+        const std::string& pat = pattern;
         for (std::size_t len = result.size(); len > 0; --len) {
           if (fnmatch(pat.c_str(), result.substr(result.size() - len).c_str(), 0) == 0) {
             return result.substr(0, result.size() - len) + replacement;
